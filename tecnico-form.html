@@ -31,7 +31,7 @@
             <span class="form-card__number">01</span>
             <div>
               <h2 class="form-card__title">Cuenta vinculada</h2>
-              <p class="form-card__text">Cada técnico usa una cuenta de usuario con rol Técnico.</p>
+              <p class="form-card__text">Cada técnico usa una cuenta de usuario con rol Técnico; su nombre, teléfono y correo vienen de esa cuenta.</p>
               <div class="form-card__fields">
               <div class="field field--wide">
                 <label class="field__label" for="id_usuario">Usuario *</label>
@@ -45,42 +45,13 @@
           <section class="form-card__section" >
             <span class="form-card__number">02</span>
             <div>
-              <h2 class="form-card__title">Datos personales</h2>
-              <p class="form-card__text">Nombre y medios de contacto del técnico.</p>
-              <div class="form-card__fields">
-              <div class="field">
-                <label class="field__label" for="nombre">Nombre *</label>
-                <input class="field__input" id="nombre" name="nombre" type="text" maxlength="100" required />
-                <p class="field__error" id="nombre-error"></p>
-              </div>
-              <div class="field">
-                <label class="field__label" for="apellidos">Apellidos *</label>
-                <input class="field__input" id="apellidos" name="apellidos" type="text" maxlength="150" required />
-                <p class="field__error" id="apellidos-error"></p>
-              </div>
-              <div class="field">
-                <label class="field__label" for="telefono">Teléfono de contacto</label>
-                <input class="field__input" id="telefono" name="telefono" type="tel" maxlength="20" />
-                <p class="field__error" id="telefono-error"></p>
-              </div>
-              <div class="field">
-                <label class="field__label" for="correo">Correo institucional *</label>
-                <input class="field__input" id="correo" name="correo" type="email" maxlength="100" required />
-                <p class="field__error" id="correo-error"></p>
-              </div>
-              </div>
-            </div>
-          </section>
-          <section class="form-card__section" >
-            <span class="form-card__number">03</span>
-            <div>
               <h2 class="form-card__title">Perfil laboral</h2>
               <p class="form-card__text">Especialidad y disponibilidad operativa.</p>
               <div class="form-card__fields">
               <div class="field">
-                <label class="field__label" for="especialidad">Especialidad principal *</label>
-                <select class="field__input" id="especialidad" name="especialidad" required></select>
-                <p class="field__error" id="especialidad-error"></p>
+                <label class="field__label" for="id_especialidad">Especialidad principal *</label>
+                <select class="field__input" id="id_especialidad" name="id_especialidad" required></select>
+                <p class="field__error" id="id_especialidad-error"></p>
               </div>
               <div class="field">
                 <label class="field__label" for="disponibilidad">Disponibilidad *</label>
@@ -91,20 +62,6 @@
                 <label class="field__label" for="fecha_contratacion">Fecha de contratación</label>
                 <input class="field__input" id="fecha_contratacion" name="fecha_contratacion" type="date"  />
                 <p class="field__error" id="fecha_contratacion-error"></p>
-              </div>
-              </div>
-            </div>
-          </section>
-          <section class="form-card__section" data-solo-alta>
-            <span class="form-card__number">04</span>
-            <div>
-              <h2 class="form-card__title">Autorización</h2>
-              <p class="form-card__text">Solo el personal con la master key puede dar de alta empleados.</p>
-              <div class="form-card__fields">
-              <div class="field">
-                <label class="field__label" for="master_key">Master key *</label>
-                <input class="field__input" id="master_key" name="master_key" type="password" autocomplete="off" required />
-                <p class="field__error" id="master_key-error"></p>
               </div>
               </div>
             </div>
