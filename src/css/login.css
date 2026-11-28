@@ -187,7 +187,7 @@
 .login-form__options {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin: -4px 0 25px;
   font-size: 11px;
   color: var(--color-text-2);
