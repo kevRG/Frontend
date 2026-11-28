@@ -1,0 +1,37 @@
+@import './global.css';
+@import './panel.css';
+
+/* ==========================================================================
+   Viviendas: formulario de alta y edición
+   Los bloques compartidos (form-card, field, choice-cards) viven en panel.css.
+   ========================================================================== */
+.vivienda-form fieldset.field {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.vivienda-form legend.field__label {
+  padding: 0;
+  margin-bottom: 7px;
+}
+
+.vivienda-form .choice-card {
+  padding: 12px 14px;
+}
+
+.vivienda-form .choice-card input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vivienda-form .choice-card:has(input:checked) .choice-card__title {
+  color: var(--color-primary-700);
+}
+
+.vivienda-form .choice-card:has(input:focus-visible) {
+  outline: 3px solid rgb(14 165 233 / 0.25);
+  outline-offset: 2px;
+}
