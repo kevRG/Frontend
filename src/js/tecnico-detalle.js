@@ -1,3 +1,4 @@
+import './main.js';
 import {
   avatarVariante,
   disponibilidadTecnico,
@@ -8,6 +9,7 @@ import {
   iniciarPanel,
   leerIdDeUrl,
   mostrarNoEncontrado,
+  nombreCompleto,
   rendimientoTecnico,
   setBreadcrumb,
 } from './app.js';
@@ -43,7 +45,7 @@ const filasAsignaciones = (asignaciones, reportePorId) => {
       return `
       <tr>
         <td class="data-table__td">
-          <b>#REP-${a.id_reporte}</b>
+          <a class="card__link" href="/reporte-detalle.html?id=${a.id_reporte}"><b>#REP-${a.id_reporte}</b></a>
           <span class="data-table__secondary">${escapar(reporte?.titulo ?? 'Reporte sin datos')}</span>
         </td>
         <td class="data-table__td">${escapar(fechaCorta(a.fecha_asignacion))}</td>
@@ -139,7 +141,7 @@ const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
           <div class="info-list__row"><dt class="info-list__term">Disponibilidad</dt><dd class="info-list__value">${escapar(t.disponibilidad)}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Cuenta de usuario</dt><dd class="info-list__value">${
             usuario
-              ? `<a class="card__link" href="/usuario-detalle.html?id=${usuario.id_usuario}">${escapar(usuario.nombre_usuario)}</a>`
+              ? `<a class="card__link" href="/usuario-detalle.html?id=${usuario.id_usuario}">${escapar(nombreCompleto(usuario))}</a>`
               : '—'
           }</dd></div>
         </dl>
