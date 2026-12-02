@@ -70,7 +70,7 @@
             <span class="form-card__number">02</span>
             <div>
               <h2 class="form-card__title">Ubicación</h2>
-              <p class="form-card__text">Colonia que abastece y referencia física del depósito.</p>
+              <p class="form-card__text">Colonia que abastece, red que lo alimenta y referencia física del depósito.</p>
               <div class="form-card__fields">
               <div class="field">
                 <label class="field__label" for="id_colonia">Colonia abastecida *</label>
@@ -79,6 +79,12 @@
                 <p class="field__error" id="id_colonia-error"></p>
               </div>
               <div class="field">
+                <label class="field__label" for="id_red">Red hidráulica *</label>
+                <select class="field__input" id="id_red" name="id_red" required></select>
+                <p class="field__hint" data-hint-id_red> </p>
+                <p class="field__error" id="id_red-error"></p>
+              </div>
+              <div class="field field--wide">
                 <label class="field__label" for="ubicacion">Ubicación</label>
                 <input class="field__input" id="ubicacion" name="ubicacion" type="text" maxlength="255" placeholder="Ej. Av. Reforma y Calle 5" />
                 <p class="field__error" id="ubicacion-error"></p>
@@ -92,15 +98,11 @@
               <h2 class="form-card__title">Sensor IoT vinculado</h2>
               <p class="form-card__text">Sensor de nivel que envía la telemetría del depósito.</p>
               <div class="form-card__fields">
-              <div class="field">
-                <label class="field__label" for="marca_sensor">Marca del sensor *</label>
-                <input class="field__input" id="marca_sensor" name="marca_sensor" type="text" maxlength="50" required />
-                <p class="field__error" id="marca_sensor-error"></p>
-              </div>
-              <div class="field">
-                <label class="field__label" for="modelo_sensor">Modelo del sensor *</label>
-                <input class="field__input" id="modelo_sensor" name="modelo_sensor" type="text" maxlength="50" required />
-                <p class="field__error" id="modelo_sensor-error"></p>
+              <div class="field field--wide">
+                <label class="field__label" for="id_modelo">Modelo del sensor *</label>
+                <select class="field__input" id="id_modelo" name="id_modelo" required></select>
+                <p class="field__hint" data-hint-id_modelo> </p>
+                <p class="field__error" id="id_modelo-error"></p>
               </div>
               </div>
             </div>
