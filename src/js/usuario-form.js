@@ -1,13 +1,16 @@
+import './main.js';
 import {
-  EMAIL,
-  TELEFONO,
   conCarga,
+  EMAIL,
+  etiquetaRol,
   iniciarPanel,
   leerIdDeUrl,
   limpiarAlEditar,
   mostrarNoEncontrado,
+  nombreCompleto,
   rolesPorUsuario,
   setBreadcrumb,
+  TELEFONO,
   validarCampos,
 } from './app.js';
 import { actualizarUsuario, crearUsuario, obtenerRoles, obtenerUsuario, obtenerUsuarioRoles } from './datos.js';
@@ -25,7 +28,8 @@ guardar.disabled = true;
 const contenedorRoles = form.querySelector('[data-roles]');
 const errorRol = document.getElementById('id_rol-error');
 
-const USUARIO = /^[\p{L}0-9._ -]{3,50}$/u;
+/* Nombres y apellidos: letras, espacios, apóstrofo y guion. */
+const NOMBRE = /^[\p{L}' -]{2,100}$/u;
 
 const renderRoles = (roles, seleccionado) => {
   contenedorRoles.innerHTML = roles
@@ -33,7 +37,7 @@ const renderRoles = (roles, seleccionado) => {
       (r) => `
       <label class="choice-card">
         <input type="radio" name="id_rol" value="${r.id_rol}" ${r.id_rol === seleccionado ? 'checked' : ''} />
-        <span class="choice-card__title">${escapar(r.nombre_rol)}</span>
+        <span class="choice-card__title">${escapar(etiquetaRol(r.nombre_rol))}</span>
         <span class="choice-card__text">${escapar(r.descripcion ?? '')}</span>
       </label>`,
     )
@@ -42,28 +46,30 @@ const renderRoles = (roles, seleccionado) => {
 };
 
 const reglas = (edicion) => ({
-  nombre_usuario: (v) => (!v ? 'Escribe el nombre de usuario.' : !USUARIO.test(v) ? 'Usa de 3 a 50 letras, números o . _ -' : ''),
+  nombre: (v) => (!v ? 'Escribe el nombre.' : !NOMBRE.test(v) ? 'Usa solo letras (2 a 100).' : ''),
+  apellido_paterno: (v) => (!v ? 'Escribe el apellido paterno.' : !NOMBRE.test(v) ? 'Usa solo letras (2 a 100).' : ''),
+  apellido_materno: (v) => (!v ? 'Escribe el apellido materno.' : !NOMBRE.test(v) ? 'Usa solo letras (2 a 100).' : ''),
   correo: (v) => (!v ? 'Escribe el correo electrónico.' : !EMAIL.test(v) ? 'El correo no tiene un formato válido.' : ''),
   contrasena: (v) => {
     if (!v) return edicion ? '' : 'Escribe la contraseña inicial.';
     return v.length < 8 ? 'Debe tener al menos 8 caracteres.' : '';
   },
   telefono: (v) => (v && !TELEFONO.test(v) ? 'Usa de 10 a 20 dígitos.' : ''),
-  master_key: (v) => (edicion ? '' : !v ? 'Ingresa la master key.' : v.length < 8 ? 'La master key tiene al menos 8 caracteres.' : ''),
 });
 
 const modoEdicion = (usuario) => {
   const destino = `/usuario-detalle.html?id=${usuario.id_usuario}`;
   document.querySelector('[data-titulo]').textContent = 'Editar usuario';
-  document.title = `Editar ${usuario.nombre_usuario} · AguaAlerta`;
+  document.title = `Editar ${nombreCompleto(usuario)} · AguaAlerta`;
   setBreadcrumb('Editar usuario');
   guardar.textContent = 'Guardar cambios';
   document.querySelectorAll('[data-volver]').forEach((a) => (a.href = destino));
-  form.querySelector('[data-solo-alta]').remove();
 
   document.querySelector('label[for="contrasena"]').textContent = 'Nueva contraseña';
   form.querySelector('[data-hint-contrasena]').textContent = 'Déjala vacía para conservar la contraseña actual.';
-  campos.nombre_usuario.value = usuario.nombre_usuario;
+  campos.nombre.value = usuario.nombre;
+  campos.apellido_paterno.value = usuario.apellido_paterno;
+  campos.apellido_materno.value = usuario.apellido_materno ?? '';
   campos.correo.value = usuario.correo;
   campos.telefono.value = usuario.telefono ?? '';
   campos.estado.checked = usuario.estado === 'activo';
@@ -119,7 +125,9 @@ const iniciar = async () => {
     }
 
     const datos = {
-      nombre_usuario: campos.nombre_usuario.value,
+      nombre: campos.nombre.value,
+      apellido_paterno: campos.apellido_paterno.value,
+      apellido_materno: campos.apellido_materno.value,
       correo: campos.correo.value,
       contrasena: campos.contrasena.value,
       telefono: campos.telefono.value,
@@ -129,7 +137,7 @@ const iniciar = async () => {
 
     try {
       const guardado = await conCarga(guardar, 'Guardando…', () =>
-        usuario ? actualizarUsuario(usuario.id_usuario, datos) : crearUsuario(datos, campos.master_key.value),
+        usuario ? actualizarUsuario(usuario.id_usuario, datos) : crearUsuario(datos),
       );
       window.location.href = `/usuario-detalle.html?id=${guardado.id_usuario}`;
     } catch (error) {

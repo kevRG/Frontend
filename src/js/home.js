@@ -1,4 +1,6 @@
-import { formatoLitros, iniciarPanel, nivelDeposito } from './app.js';
+import './main.js';
+import { api } from './api.js';
+import { ESTADOS_REPORTE, PRIORIDADES, formatoLitros, iniciarPanel, nivelDeposito } from './app.js';
 import {
   obtenerAsignaciones,
   obtenerCategoriasProblemas,
@@ -17,21 +19,6 @@ import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, mismoDia, porcentaj
 const TANQUES_VISIBLES = 4;
 const REPORTES_VISIBLES = 3;
 const ESTADOS_ACTIVOS_ASIGNACION = ['Programada', 'En camino', 'En sitio'];
-
-const PRIORIDADES = {
-  Crítica: { orden: 0, modificador: 'danger' },
-  Alta: { orden: 1, modificador: 'warning' },
-  Media: { orden: 2, modificador: 'neutral' },
-  Baja: { orden: 3, modificador: 'neutral' },
-};
-
-const ESTADOS_REPORTE = {
-  'Sin asignar': 'danger',
-  'En proceso': 'success',
-  Diagnóstico: 'warning',
-  Programado: 'warning',
-  Cerrado: 'neutral',
-};
 
 /* Proyección de latitud/longitud al área del mapa (1000 × 440 unidades = 100 % × 100 %). */
 const MAPA = { lonMin: -99.3, lonMax: -99.2, latMax: 18.97, latMin: 18.926, ancho: 1000, alto: 440 };
@@ -247,7 +234,7 @@ const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
       const categoria = categoriaPorId.get(r.id_categoria)?.nombre_categoria ?? r.titulo;
       const colonia = coloniaDeReporte(r)?.nombre_colonia ?? '';
       return `
-      <tr class="report-table__row" tabindex="0" aria-label="Reporte ${escapar(folio)}">
+      <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${r.id_reporte}" aria-label="Reporte ${escapar(folio)}">
         <td class="report-table__cell" data-label="Folio / fecha">
           <span class="report-table__primary">${escapar(folio)}</span>
           <span class="report-table__secondary">${escapar(formatoFechaCorta(fechaReporte(r)))}</span>
@@ -263,6 +250,13 @@ const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
       </tr>`;
     })
     .join('');
+
+  /* Cada fila abre el detalle del reporte (clic o Enter). */
+  const abrir = (fila) => fila && (window.location.href = fila.dataset.href);
+  cuerpo.onclick = (e) => abrir(e.target.closest('[data-href]'));
+  cuerpo.onkeydown = (e) => {
+    if (e.key === 'Enter') abrir(e.target.closest('[data-href]'));
+  };
 };
 
 /* --------------------------------------------------------------------------
@@ -297,8 +291,17 @@ const cargarDashboard = async () => {
 const iniciar = async () => {
   const usuario = await iniciarPanel();
   if (!usuario) return;
-  document.querySelector('[data-saludo]').textContent = `${saludo()}, ${usuario.nombre_usuario.split(' ')[0]}`;
-  await cargarDashboard();
+  /* Prueba del token: el API responde quién es el usuario (si el token no sirve, api.js regresa al login). */
+  const saludoEl = document.querySelector('[data-saludo]');
+  saludoEl.textContent = `${saludo()}, ${usuario.nombre.split(' ')[0]}`;
+  const tablero = cargarDashboard();
+  try {
+    const yo = await api.get('/api/auth/yo');
+    saludoEl.textContent = `${saludo()}, ${yo.name.split(' ')[0]}`;
+  } catch {
+    /* Sin conexión con el API: se queda el nombre guardado en la sesión. */
+  }
+  await tablero;
 };
 
 iniciar().catch(() => {
