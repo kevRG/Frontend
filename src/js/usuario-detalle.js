@@ -1,5 +1,8 @@
+import './main.js';
 import {
   avatarVariante,
+  direccionVivienda,
+  etiquetaRol,
   formatoFecha,
   formatoFechaHora,
   formatoLitros,
@@ -7,6 +10,7 @@ import {
   iniciarPanel,
   leerIdDeUrl,
   mostrarNoEncontrado,
+  nombreCompleto,
   pillRol,
   rolesPorUsuario,
   setBreadcrumb,
@@ -15,12 +19,15 @@ import {
   cambiarEstadoUsuario,
   obtenerAbastecimientos,
   obtenerAsignaciones,
+  obtenerCiudadanos,
+  obtenerColonias,
   obtenerDepositos,
   obtenerNotificaciones,
   obtenerRoles,
   obtenerTecnicos,
   obtenerUsuario,
   obtenerUsuarioRoles,
+  obtenerViviendas,
 } from './datos.js';
 import { aFecha, escapar, icono } from './utils.js';
 
@@ -49,7 +56,53 @@ const armarActividad = ({ usuario, notificaciones, tecnico, asignaciones, abaste
   return eventos.sort((a, b) => aFecha(b.fecha) - aFecha(a.fecha)).slice(0, ACTIVIDAD_VISIBLE);
 };
 
-const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
+/* Viviendas del ciudadano (vivienda.id_ciudadano → ciudadano → Usuarios). */
+const tarjetaViviendas = (ciudadano, viviendas, colonias) => {
+  if (!ciudadano) return '';
+  const coloniaPorId = new Map(colonias.map((c) => [c.id_colonia, c]));
+  const propias = viviendas.filter((v) => v.id_ciudadano === ciudadano.id_ciudadano);
+  const filas = propias.length
+    ? propias
+        .map(
+          (v) => `
+      <tr>
+        <td class="data-table__td">
+          <a class="card__link" href="/vivienda-form.html?id=${v.id_vivienda}&ciudadano=${ciudadano.id_ciudadano}">${escapar(direccionVivienda(v))}</a>
+          <span class="data-table__secondary">${escapar(v.referencia ?? '')}</span>
+        </td>
+        <td class="data-table__td">${escapar(coloniaPorId.get(v.id_colonia)?.nombre_colonia ?? '—')}</td>
+        <td class="data-table__td">${escapar(v.tipo_vivienda)}</td>
+        <td class="data-table__td">${escapar(String(v.numero_habitantes))}</td>
+      </tr>`,
+        )
+        .join('')
+    : '<tr><td class="data-table__empty" colspan="4">Este ciudadano todavía no tiene viviendas registradas.</td></tr>';
+  return `
+    <section class="card card--spaced" aria-labelledby="viviendas-titulo">
+      <header class="card__header">
+        <div>
+          <p class="eyebrow">Ciudadano</p>
+          <h2 class="card__title" id="viviendas-titulo">Viviendas registradas</h2>
+        </div>
+        <a class="card__link" href="/vivienda-form.html?ciudadano=${ciudadano.id_ciudadano}">${icono('plus', 'icon icon--sm')}<span>Agregar vivienda</span></a>
+      </header>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="data-table__th" scope="col">Dirección</th>
+              <th class="data-table__th" scope="col">Colonia</th>
+              <th class="data-table__th" scope="col">Tipo</th>
+              <th class="data-table__th" scope="col">Habitantes</th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>
+    </section>`;
+};
+
+const render = ({ usuario: u, roles, tecnico, actividad, esPropio, viviendasHtml }) => {
   const activo = u.estado === 'activo';
   const filas = actividad
     .map(
@@ -65,12 +118,12 @@ const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
   contenedor.innerHTML = `
     <header class="page-header">
       <div class="detail-header">
-        <span class="avatar avatar--xl ${avatarVariante(u.id_usuario)}" aria-hidden="true">${escapar(iniciales(u.nombre_usuario))}</span>
+        <span class="avatar avatar--xl ${avatarVariante(u.id_usuario)}" aria-hidden="true">${escapar(iniciales(nombreCompleto(u)))}</span>
         <div>
           <p class="eyebrow">Cuenta · USR-${String(u.id_usuario).padStart(3, '0')}</p>
-          <h1 class="page-header__title">${escapar(u.nombre_usuario)}</h1>
+          <h1 class="page-header__title">${escapar(nombreCompleto(u))}</h1>
           <div class="detail-header__badges">
-            ${roles.map((r) => `<span class="pill pill--${pillRol(r.nombre_rol)}">${escapar(r.nombre_rol)}</span>`).join('')}
+            ${roles.map((r) => `<span class="pill pill--${pillRol(r.nombre_rol)}">${escapar(etiquetaRol(r.nombre_rol))}</span>`).join('')}
             <span class="pill pill--${activo ? 'success' : 'neutral'}">${activo ? 'Activa' : 'Inactiva'}</span>
           </div>
         </div>
@@ -124,14 +177,15 @@ const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
           }</dd></div>
         </dl>
       </section>
-    </div>`;
+    </div>
+    ${viviendasHtml}`;
 };
 
 const cargar = async (id, idSesion) => {
   const usuario = await obtenerUsuario(id);
   if (!usuario) return false;
 
-  const [usuarioRoles, roles, notificaciones, tecnicos, asignaciones, abastecimientos, depositos] = await Promise.all([
+  const [usuarioRoles, roles, notificaciones, tecnicos, asignaciones, abastecimientos, depositos, ciudadanos, viviendas, colonias] = await Promise.all([
     obtenerUsuarioRoles(usuario.id_usuario),
     obtenerRoles(),
     obtenerNotificaciones(usuario.id_usuario),
@@ -139,23 +193,28 @@ const cargar = async (id, idSesion) => {
     obtenerAsignaciones(),
     obtenerAbastecimientos(),
     obtenerDepositos(),
+    obtenerCiudadanos(),
+    obtenerViviendas(),
+    obtenerColonias(),
   ]);
+  const ciudadano = ciudadanos.find((c) => c.id_usuario === usuario.id_usuario) ?? null;
   const tecnico = tecnicos.find((t) => t.id_usuario === usuario.id_usuario) ?? null;
 
-  setBreadcrumb(usuario.nombre_usuario);
-  document.title = `${usuario.nombre_usuario} · AguaAlerta`;
+  setBreadcrumb(nombreCompleto(usuario));
+  document.title = `${nombreCompleto(usuario)} · AguaAlerta`;
   render({
     usuario,
     roles: rolesPorUsuario(usuarioRoles, roles).get(usuario.id_usuario) ?? [],
     tecnico,
     actividad: armarActividad({ usuario, notificaciones, tecnico, asignaciones, abastecimientos, depositos }),
     esPropio: usuario.id_usuario === idSesion,
+    viviendasHtml: tarjetaViviendas(ciudadano, viviendas, colonias),
   });
 
   contenedor.querySelector('[data-cambiar-estado]').addEventListener('click', async (event) => {
     const activo = usuario.estado === 'activo';
     const accion = activo ? 'desactivar' : 'activar';
-    if (!window.confirm(`¿Seguro que quieres ${accion} la cuenta de ${usuario.nombre_usuario}?`)) return;
+    if (!window.confirm(`¿Seguro que quieres ${accion} la cuenta de ${nombreCompleto(usuario)}?`)) return;
     event.currentTarget.disabled = true;
     await cambiarEstadoUsuario(usuario.id_usuario, activo ? 'inactivo' : 'activo');
     await cargar(id, idSesion);
