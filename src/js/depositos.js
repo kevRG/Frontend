@@ -1,3 +1,4 @@
+import './main.js';
 import { formatoLitros, iniciarPanel, llenarSelect, nivelDeposito } from './app.js';
 import { obtenerCatalogos, obtenerColonias, obtenerDepositos, obtenerMediciones, obtenerSensores } from './datos.js';
 import { aFecha, escapar, haceCuanto, icono, normalizar, porcentajeLlenado } from './utils.js';

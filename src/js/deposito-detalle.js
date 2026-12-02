@@ -1,3 +1,4 @@
+import './main.js';
 import {
   formatoFecha,
   formatoFechaHora,
@@ -6,6 +7,7 @@ import {
   leerIdDeUrl,
   mostrarNoEncontrado,
   nivelDeposito,
+  nombreCompleto,
   setBreadcrumb,
 } from './app.js';
 import {
@@ -114,7 +116,7 @@ const filasAbastecimiento = (abastecimientos, fuentes, usuarios) => {
         <td class="data-table__td">${escapar(formatoFechaHora.format(aFecha(a.fecha_hora)))}</td>
         <td class="data-table__td">${escapar(fuente?.nombre_fuente ?? '—')}<span class="data-table__secondary">${escapar(fuente?.tipo_fuente ?? '')}</span></td>
         <td class="data-table__td">${formatoLitros.format(a.cantidad_litros)} L</td>
-        <td class="data-table__td">${escapar(usuarioPorId.get(a.id_usuario_responsable)?.nombre_usuario ?? '—')}</td>
+        <td class="data-table__td">${escapar(nombreCompleto(usuarioPorId.get(a.id_usuario_responsable)) || '—')}</td>
       </tr>`;
     })
     .join('');
@@ -199,7 +201,7 @@ const render = ({ deposito: d, colonia, sensores, lecturas, abastecimientos, fue
               <th class="data-table__th" scope="col">Fecha</th>
               <th class="data-table__th" scope="col">Fuente</th>
               <th class="data-table__th" scope="col">Litros</th>
-              <th class="data-table__th" scope="col">Operador</th>
+              <th class="data-table__th" scope="col">Responsable</th>
             </tr>
           </thead>
           <tbody>${filasAbastecimiento(abastecimientos, fuentes, usuarios)}</tbody>

@@ -1,3 +1,4 @@
+import './main.js';
 import {
   conCarga,
   hoyISO,
@@ -14,7 +15,10 @@ import {
   crearDeposito,
   obtenerCatalogos,
   obtenerColonias,
+  obtenerColoniaRedes,
   obtenerDeposito,
+  obtenerModelosSensor,
+  obtenerRedesHidraulicas,
   obtenerSensores,
 } from './datos.js';
 
@@ -30,6 +34,30 @@ guardar.disabled = true;
 const MAX_LITROS = 10_000_000;
 
 let colonias = [];
+let redes = [];
+let coloniaRedes = [];
+let modelos = [];
+
+/* (id_red, id_colonia) es la llave foránea compuesta a red_colonia: solo se ofrecen las redes
+   que abastecen a la colonia elegida. */
+const llenarRedes = () => {
+  const idColonia = Number(campos.id_colonia.value);
+  const ids = new Set(coloniaRedes.filter((cr) => cr.id_colonia === idColonia).map((cr) => cr.id_red));
+  llenarSelect(
+    campos.id_red,
+    redes.filter((r) => ids.has(r.id_red)).map((r) => ({ texto: r.nombre_red, valor: r.id_red })),
+    idColonia ? 'Seleccionar red' : 'Primero elige la colonia',
+  );
+  campos.id_red.disabled = !idColonia;
+  if (ids.size === 1) campos.id_red.value = [...ids][0];
+  const hint = form.querySelector('[data-hint-id_red]');
+  hint.textContent = idColonia && !ids.size ? 'Ninguna red abastece a esta colonia todavía.' : 'Solo aparecen las redes que abastecen a la colonia.';
+};
+
+const mostrarModelo = () => {
+  const m = modelos.find((x) => x.id_modelo === Number(campos.id_modelo.value));
+  form.querySelector('[data-hint-id_modelo]').textContent = m ? `Tipo de sensor: ${m.tipo_sensor}` : '';
+};
 
 const mostrarCoordenadas = () => {
   const hint = form.querySelector('[data-hint-id_colonia]');
@@ -56,8 +84,8 @@ const reglas = (catalogos) => ({
   fecha_instalacion: (v) => (v && v > hoyISO() ? 'La fecha no puede ser futura.' : ''),
   id_colonia: (v) => (!v ? 'Selecciona la colonia abastecida.' : ''),
   ubicacion: (v) => (v.length > 255 ? 'Máximo 255 caracteres.' : ''),
-  marca_sensor: (v) => (!v ? 'Escribe la marca del sensor.' : v.length > 50 ? 'Máximo 50 caracteres.' : ''),
-  modelo_sensor: (v) => (!v ? 'Escribe el modelo del sensor.' : v.length > 50 ? 'Máximo 50 caracteres.' : ''),
+  id_red: (v) => (!v ? 'Selecciona la red que alimenta el depósito.' : ''),
+  id_modelo: (v) => (!v ? 'Selecciona el modelo del sensor.' : ''),
 });
 
 const cargarValores = (deposito, sensor) => {
@@ -67,8 +95,9 @@ const cargarValores = (deposito, sensor) => {
     },
   );
   campos.ubicacion.value = deposito.ubicacion ?? '';
-  campos.marca_sensor.value = sensor?.marca ?? '';
-  campos.modelo_sensor.value = sensor?.modelo ?? '';
+  llenarRedes();
+  campos.id_red.value = deposito.id_red ?? '';
+  campos.id_modelo.value = sensor?.id_modelo ?? '';
 };
 
 const modoEdicion = (deposito) => {
@@ -84,9 +113,12 @@ const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  const [catalogos, listaColonias, deposito, sensores] = await Promise.all([
+  const [catalogos, listaColonias, listaRedes, listaColoniaRedes, listaModelos, deposito, sensores] = await Promise.all([
     obtenerCatalogos(),
     obtenerColonias(),
+    obtenerRedesHidraulicas(),
+    obtenerColoniaRedes(),
+    obtenerModelosSensor(),
     id ? obtenerDeposito(id) : null,
     id ? obtenerSensores() : [],
   ]);
@@ -103,6 +135,15 @@ const iniciar = async () => {
   }
 
   colonias = listaColonias.filter((c) => c.estado === 'activa');
+  redes = listaRedes;
+  coloniaRedes = listaColoniaRedes;
+  /* Este formulario registra el sensor de nivel del depósito. */
+  modelos = listaModelos.filter((m) => m.tipo_sensor === 'Nivel ultrasónico');
+  llenarSelect(
+    campos.id_modelo,
+    modelos.map((m) => ({ texto: `${m.marca} ${m.modelo} · ${m.tipo_sensor}`, valor: m.id_modelo })),
+    'Seleccionar modelo',
+  );
   llenarSelect(campos.tipo_deposito, catalogos.tipos_deposito.map((t) => ({ texto: t, valor: t })), 'Seleccionar tipo');
   llenarSelect(campos.estado, catalogos.estados_deposito.map((e) => ({ texto: e[0].toUpperCase() + e.slice(1), valor: e })));
   llenarSelect(campos.id_colonia, colonias.map((c) => ({ texto: c.nombre_colonia, valor: c.id_colonia })), 'Seleccionar colonia');
@@ -113,8 +154,14 @@ const iniciar = async () => {
     const sensor = sensores.find((s) => s.id_deposito === deposito.id_deposito && s.tipo_sensor === 'Nivel ultrasónico');
     cargarValores(deposito, sensor);
   }
+  if (!deposito) llenarRedes();
   mostrarCoordenadas();
-  campos.id_colonia.addEventListener('change', mostrarCoordenadas);
+  mostrarModelo();
+  campos.id_colonia.addEventListener('change', () => {
+    mostrarCoordenadas();
+    llenarRedes();
+  });
+  campos.id_modelo.addEventListener('change', mostrarModelo);
   limpiarAlEditar(form);
   guardar.disabled = false;
 
