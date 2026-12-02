@@ -9,12 +9,10 @@
  * Se calculan relativas al día actual para que la demo siempre muestre datos recientes.
  *
  * Credenciales de prueba (contrasena_hash = SHA-256 de la contraseña):
- *   Operadora central → lucia.mendoza@municipio.gob.mx / AguaAlerta#2026
+ *   Administradora     → lucia.mendoza@municipio.gob.mx / AguaAlerta#2026
  *   Técnicos           → <correo del técnico> / Tecnico#2026
  *   Usuario inactivo   → jorge.salinas@municipio.gob.mx (debe ser rechazado)
  *   Ciudadanos         → no tienen acceso al sistema interno
- *   Master key (alta de empleados) → Maestra#AguaAlerta2026
- *     Aquí solo se guarda su hash. En el backend la valida el servidor con MASTER_KEY.
  */
 
 /* --------------------------------------------------------------------------
@@ -67,8 +65,8 @@ const guardarCambios = () => {
 };
 
 /** Aplica los registros guardados de una tabla (reemplaza por id o agrega). */
-const aplicarCambios = (nombreTabla, tabla, campoId) => {
-  Object.values(cambios[nombreTabla] ?? {}).forEach((fila) => {
+const aplicarCambios = (nombreTabla, tabla, campoId, esValida = () => true) => {
+  Object.values(cambios[nombreTabla] ?? {}).filter(esValida).forEach((fila) => {
     const indice = tabla.findIndex((f) => f[campoId] === fila[campoId]);
     if (indice >= 0) tabla[indice] = fila;
     else tabla.push(fila);
@@ -86,58 +84,57 @@ const siguienteId = (tabla, campoId) => Math.max(0, ...tabla.map((f) => f[campoI
 const HASH_OPERADORA = '4dde06582c15784e87b44b22627aac66c6236657845e2960c5aac10c56402049';
 const HASH_TECNICO = '03ae43bba3f6b60e2786a938760279316d4ffa8ffc4ec3a4ac998a94079fad4f';
 const HASH_CIUDADANO = '1514d1b184bd859d99c6b965e45f638fcc71884f7af90e1a2bfb1b47ae60ca92';
-const HASH_MASTER_KEY = 'cd54abe2b10305e0f92e618043845d5e500828f8688869c818f0cd53bf644530';
 
 /* --------------------------------------------------------------------------
    Usuarios y roles
    -------------------------------------------------------------------------- */
 const roles = [
-  { id_rol: 1, nombre_rol: 'Administrador', descripcion: 'Gestión total del sistema', estado: 'activo' },
-  { id_rol: 2, nombre_rol: 'Operadora central', descripcion: 'Monitoreo y despacho desde el centro operativo', estado: 'activo' },
-  { id_rol: 3, nombre_rol: 'Técnico', descripcion: 'Atención de reportes y mantenimiento en campo', estado: 'activo' },
-  { id_rol: 4, nombre_rol: 'Ciudadano', descripcion: 'Consulta y reporte desde el portal público', estado: 'activo' },
+  /* Mismos roles que la tabla Roles y que la API (en minúsculas). */
+  { id_rol: 1, nombre_rol: 'administrador', descripcion: 'Gestión total del sistema y alta de empleados', estado: 'activo' },
+  { id_rol: 2, nombre_rol: 'tecnico', descripcion: 'Atención de reportes y mantenimiento en campo', estado: 'activo' },
+  { id_rol: 3, nombre_rol: 'ciudadano', descripcion: 'Levanta reportes y consulta el abastecimiento', estado: 'activo' },
 ];
 
 const usuarios = [
-  { id_usuario: 1, nombre_usuario: 'Lucía Mendoza', correo: 'lucia.mendoza@municipio.gob.mx', contrasena_hash: HASH_OPERADORA, telefono: '777 310 4521', fecha_registro: fechaHora(410, '09:00'), estado: 'activo' },
-  { id_usuario: 2, nombre_usuario: 'Mario Cortés', correo: 'mario.cortes@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4602', fecha_registro: fechaHora(380, '10:15'), estado: 'activo' },
-  { id_usuario: 3, nombre_usuario: 'Ana Valdés', correo: 'ana.valdes@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4603', fecha_registro: fechaHora(360, '10:20'), estado: 'activo' },
-  { id_usuario: 4, nombre_usuario: 'Jorge Ríos', correo: 'jorge.rios@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4604', fecha_registro: fechaHora(355, '11:00'), estado: 'activo' },
-  { id_usuario: 5, nombre_usuario: 'Sofía Lara', correo: 'sofia.lara@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4605', fecha_registro: fechaHora(300, '09:30'), estado: 'activo' },
-  { id_usuario: 6, nombre_usuario: 'Iván Castillo', correo: 'ivan.castillo@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4606', fecha_registro: fechaHora(280, '12:10'), estado: 'activo' },
-  { id_usuario: 7, nombre_usuario: 'Sofía Navarro', correo: 'sofia.navarro@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4607', fecha_registro: fechaHora(240, '08:45'), estado: 'activo' },
-  { id_usuario: 8, nombre_usuario: 'Andrés Vega', correo: 'andres.vega@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4608', fecha_registro: fechaHora(200, '13:00'), estado: 'activo' },
-  { id_usuario: 9, nombre_usuario: 'Paola Ríos', correo: 'paola.rios@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4609', fecha_registro: fechaHora(150, '09:05'), estado: 'activo' },
-  { id_usuario: 10, nombre_usuario: 'Carmen López', correo: 'carmen.lopez@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1201', fecha_registro: fechaHora(120, '18:22'), estado: 'activo' },
-  { id_usuario: 11, nombre_usuario: 'Miguel Hernández', correo: 'miguel.hernandez@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1202', fecha_registro: fechaHora(95, '20:10'), estado: 'activo' },
-  { id_usuario: 12, nombre_usuario: 'Rosa Jiménez', correo: 'rosa.jimenez@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1203', fecha_registro: fechaHora(60, '07:45'), estado: 'activo' },
-  { id_usuario: 13, nombre_usuario: 'Tomás García', correo: 'tomas.garcia@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1204', fecha_registro: fechaHora(30, '16:30'), estado: 'activo' },
-  { id_usuario: 15, nombre_usuario: 'Luis Pérez', correo: 'luis.perez@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4610', fecha_registro: fechaHora(90, '09:00'), estado: 'activo' },
-  { id_usuario: 14, nombre_usuario: 'Jorge Salinas', correo: 'jorge.salinas@municipio.gob.mx', contrasena_hash: HASH_OPERADORA, telefono: '777 310 4500', fecha_registro: fechaHora(600, '09:00'), estado: 'inactivo' },
+  { id_usuario: 1, nombre: 'Lucía', apellido_paterno: 'Mendoza', apellido_materno: null, correo: 'lucia.mendoza@municipio.gob.mx', contrasena_hash: HASH_OPERADORA, telefono: '777 310 4521', fecha_registro: fechaHora(410, '09:00'), estado: 'activo' },
+  { id_usuario: 2, nombre: 'Mario', apellido_paterno: 'Cortés', apellido_materno: 'Ibarra', correo: 'mario.cortes@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4602', fecha_registro: fechaHora(380, '10:15'), estado: 'activo' },
+  { id_usuario: 3, nombre: 'Ana', apellido_paterno: 'Valdés', apellido_materno: 'Romero', correo: 'ana.valdes@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4603', fecha_registro: fechaHora(360, '10:20'), estado: 'activo' },
+  { id_usuario: 4, nombre: 'Jorge', apellido_paterno: 'Ríos', apellido_materno: 'Herrera', correo: 'jorge.rios@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4604', fecha_registro: fechaHora(355, '11:00'), estado: 'activo' },
+  { id_usuario: 5, nombre: 'Sofía', apellido_paterno: 'Lara', apellido_materno: 'Núñez', correo: 'sofia.lara@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4605', fecha_registro: fechaHora(300, '09:30'), estado: 'activo' },
+  { id_usuario: 6, nombre: 'Iván', apellido_paterno: 'Castillo', apellido_materno: 'Lara', correo: 'ivan.castillo@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4606', fecha_registro: fechaHora(280, '12:10'), estado: 'activo' },
+  { id_usuario: 7, nombre: 'Sofía', apellido_paterno: 'Navarro', apellido_materno: 'Cruz', correo: 'sofia.navarro@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4607', fecha_registro: fechaHora(240, '08:45'), estado: 'activo' },
+  { id_usuario: 8, nombre: 'Andrés', apellido_paterno: 'Vega', apellido_materno: 'Rojas', correo: 'andres.vega@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4608', fecha_registro: fechaHora(200, '13:00'), estado: 'activo' },
+  { id_usuario: 9, nombre: 'Paola', apellido_paterno: 'Ríos', apellido_materno: 'Aguilar', correo: 'paola.rios@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4609', fecha_registro: fechaHora(150, '09:05'), estado: 'activo' },
+  { id_usuario: 10, nombre: 'Carmen', apellido_paterno: 'López', apellido_materno: 'Durán', correo: 'carmen.lopez@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1201', fecha_registro: fechaHora(120, '18:22'), estado: 'activo' },
+  { id_usuario: 11, nombre: 'Miguel', apellido_paterno: 'Hernández', apellido_materno: 'Sosa', correo: 'miguel.hernandez@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1202', fecha_registro: fechaHora(95, '20:10'), estado: 'activo' },
+  { id_usuario: 12, nombre: 'Rosa', apellido_paterno: 'Jiménez', apellido_materno: 'Mora', correo: 'rosa.jimenez@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1203', fecha_registro: fechaHora(60, '07:45'), estado: 'activo' },
+  { id_usuario: 13, nombre: 'Tomás', apellido_paterno: 'García', apellido_materno: 'Peña', correo: 'tomas.garcia@correo.com', contrasena_hash: HASH_CIUDADANO, telefono: '777 455 1204', fecha_registro: fechaHora(30, '16:30'), estado: 'activo' },
+  { id_usuario: 15, nombre: 'Luis', apellido_paterno: 'Pérez', apellido_materno: 'Ochoa', correo: 'luis.perez@municipio.gob.mx', contrasena_hash: HASH_TECNICO, telefono: '777 310 4610', fecha_registro: fechaHora(90, '09:00'), estado: 'activo' },
+  { id_usuario: 14, nombre: 'Jorge', apellido_paterno: 'Salinas', apellido_materno: null, correo: 'jorge.salinas@municipio.gob.mx', contrasena_hash: HASH_OPERADORA, telefono: '777 310 4500', fecha_registro: fechaHora(600, '09:00'), estado: 'inactivo' },
 ];
 
-aplicarCambios('usuarios', usuarios, 'id_usuario');
+aplicarCambios('usuarios', usuarios, 'id_usuario', (u) => 'nombre' in u);
 
+/* Un solo rol por cuenta, como Usuarios.id_rol: 1 administrador, 2 tecnico, 3 ciudadano. */
 const usuarioRoles = [
-  { id_usuario_rol: 1, id_usuario: 1, id_rol: 2, fecha_asignacion: fechaHora(410, '09:05') },
-  { id_usuario_rol: 2, id_usuario: 2, id_rol: 3, fecha_asignacion: fechaHora(380, '10:20') },
-  { id_usuario_rol: 3, id_usuario: 3, id_rol: 3, fecha_asignacion: fechaHora(360, '10:25') },
-  { id_usuario_rol: 4, id_usuario: 4, id_rol: 3, fecha_asignacion: fechaHora(355, '11:05') },
-  { id_usuario_rol: 5, id_usuario: 5, id_rol: 3, fecha_asignacion: fechaHora(300, '09:35') },
-  { id_usuario_rol: 6, id_usuario: 6, id_rol: 3, fecha_asignacion: fechaHora(280, '12:15') },
-  { id_usuario_rol: 7, id_usuario: 7, id_rol: 3, fecha_asignacion: fechaHora(240, '08:50') },
-  { id_usuario_rol: 8, id_usuario: 8, id_rol: 3, fecha_asignacion: fechaHora(200, '13:05') },
-  { id_usuario_rol: 9, id_usuario: 9, id_rol: 3, fecha_asignacion: fechaHora(150, '09:10') },
-  { id_usuario_rol: 10, id_usuario: 10, id_rol: 4, fecha_asignacion: fechaHora(120, '18:22') },
-  { id_usuario_rol: 11, id_usuario: 11, id_rol: 4, fecha_asignacion: fechaHora(95, '20:10') },
-  { id_usuario_rol: 12, id_usuario: 12, id_rol: 4, fecha_asignacion: fechaHora(60, '07:45') },
-  { id_usuario_rol: 13, id_usuario: 13, id_rol: 4, fecha_asignacion: fechaHora(30, '16:30') },
+  { id_usuario_rol: 1, id_usuario: 1, id_rol: 1, fecha_asignacion: fechaHora(410, '09:05') },
+  { id_usuario_rol: 2, id_usuario: 2, id_rol: 2, fecha_asignacion: fechaHora(380, '10:20') },
+  { id_usuario_rol: 3, id_usuario: 3, id_rol: 2, fecha_asignacion: fechaHora(360, '10:25') },
+  { id_usuario_rol: 4, id_usuario: 4, id_rol: 2, fecha_asignacion: fechaHora(355, '11:05') },
+  { id_usuario_rol: 5, id_usuario: 5, id_rol: 2, fecha_asignacion: fechaHora(300, '09:35') },
+  { id_usuario_rol: 6, id_usuario: 6, id_rol: 2, fecha_asignacion: fechaHora(280, '12:15') },
+  { id_usuario_rol: 7, id_usuario: 7, id_rol: 2, fecha_asignacion: fechaHora(240, '08:50') },
+  { id_usuario_rol: 8, id_usuario: 8, id_rol: 2, fecha_asignacion: fechaHora(200, '13:05') },
+  { id_usuario_rol: 9, id_usuario: 9, id_rol: 2, fecha_asignacion: fechaHora(150, '09:10') },
+  { id_usuario_rol: 10, id_usuario: 10, id_rol: 3, fecha_asignacion: fechaHora(120, '18:22') },
+  { id_usuario_rol: 11, id_usuario: 11, id_rol: 3, fecha_asignacion: fechaHora(95, '20:10') },
+  { id_usuario_rol: 12, id_usuario: 12, id_rol: 3, fecha_asignacion: fechaHora(60, '07:45') },
+  { id_usuario_rol: 13, id_usuario: 13, id_rol: 3, fecha_asignacion: fechaHora(30, '16:30') },
   { id_usuario_rol: 14, id_usuario: 14, id_rol: 1, fecha_asignacion: fechaHora(600, '09:05') },
-  { id_usuario_rol: 15, id_usuario: 2, id_rol: 1, fecha_asignacion: fechaHora(380, '10:20') },
-  { id_usuario_rol: 16, id_usuario: 15, id_rol: 3, fecha_asignacion: fechaHora(90, '09:05') },
+  { id_usuario_rol: 15, id_usuario: 15, id_rol: 2, fecha_asignacion: fechaHora(90, '09:05') },
 ];
 
-aplicarCambios('usuarioRoles', usuarioRoles, 'id_usuario_rol');
+aplicarCambios('usuarioRoles', usuarioRoles, 'id_usuario_rol', (ur) => ur.id_rol <= 3);
 /* Roles reemplazados desde el formulario de usuario: { id_usuario: [id_rol, ...] } */
 Object.entries(cambios.rolesPorUsuario ?? {}).forEach(([idUsuario, idsRol]) => {
   const id = Number(idUsuario);
@@ -146,26 +143,44 @@ Object.entries(cambios.rolesPorUsuario ?? {}).forEach(([idUsuario, idsRol]) => {
   }
 });
 
+/* Tabla ciudadano: solo la cuenta; nombre, apellidos, teléfono y correo están en Usuarios. */
 const ciudadanos = [
-  { id_ciudadano: 1, id_usuario: 10, nombre: 'Carmen', apellido_paterno: 'López', apellido_materno: 'Durán', telefono: '777 455 1201', correo: 'carmen.lopez@correo.com', fecha_registro: fechaHora(120, '18:22') },
-  { id_ciudadano: 2, id_usuario: 11, nombre: 'Miguel', apellido_paterno: 'Hernández', apellido_materno: 'Sosa', telefono: '777 455 1202', correo: 'miguel.hernandez@correo.com', fecha_registro: fechaHora(95, '20:10') },
-  { id_ciudadano: 3, id_usuario: 12, nombre: 'Rosa', apellido_paterno: 'Jiménez', apellido_materno: 'Mora', telefono: '777 455 1203', correo: 'rosa.jimenez@correo.com', fecha_registro: fechaHora(60, '07:45') },
-  { id_ciudadano: 4, id_usuario: 13, nombre: 'Tomás', apellido_paterno: 'García', apellido_materno: 'Peña', telefono: '777 455 1204', correo: 'tomas.garcia@correo.com', fecha_registro: fechaHora(30, '16:30') },
+  { id_ciudadano: 1, id_usuario: 10 },
+  { id_ciudadano: 2, id_usuario: 11 },
+  { id_ciudadano: 3, id_usuario: 12 },
+  { id_ciudadano: 4, id_usuario: 13 },
 ];
 
+/* Tabla especialidad: catálogo de especialidades de los técnicos. */
+const especialidades = [
+  { id_especialidad: 1, especialidad: 'Reparación de tuberías' },
+  { id_especialidad: 2, especialidad: 'Fugas y tuberías' },
+  { id_especialidad: 3, especialidad: 'Tuberías' },
+  { id_especialidad: 4, especialidad: 'Calibración de sensores' },
+  { id_especialidad: 5, especialidad: 'Telemetría IoT' },
+  { id_especialidad: 6, especialidad: 'Sensores IoT' },
+  { id_especialidad: 7, especialidad: 'Operación de válvulas' },
+  { id_especialidad: 8, especialidad: 'Válvulas' },
+  { id_especialidad: 9, especialidad: 'Presión y bombeo' },
+  { id_especialidad: 10, especialidad: 'Diagnóstico hidráulico' },
+  { id_especialidad: 11, especialidad: 'Calidad del agua' },
+];
+
+/* Tabla tecnico: la persona (nombre, apellidos, teléfono, correo) está en Usuarios;
+   id_especialidad es la llave foránea a especialidad. */
 const tecnicos = [
-  { id_tecnico: 1, id_usuario: 2, nombre: 'Mario', apellidos: 'Cortés Ibarra', telefono: '777 310 4602', correo: 'mario.cortes@municipio.gob.mx', especialidad: 'Reparación de tuberías', fecha_contratacion: fecha(380), disponibilidad: 'En servicio' },
-  { id_tecnico: 2, id_usuario: 3, nombre: 'Ana', apellidos: 'Valdés Romero', telefono: '777 310 4603', correo: 'ana.valdes@municipio.gob.mx', especialidad: 'Calibración de sensores', fecha_contratacion: fecha(360), disponibilidad: 'En servicio' },
-  { id_tecnico: 3, id_usuario: 4, nombre: 'Jorge', apellidos: 'Ríos Herrera', telefono: '777 310 4604', correo: 'jorge.rios@municipio.gob.mx', especialidad: 'Operación de válvulas', fecha_contratacion: fecha(355), disponibilidad: 'Disponible' },
-  { id_tecnico: 4, id_usuario: 5, nombre: 'Sofía', apellidos: 'Lara Núñez', telefono: '777 310 4605', correo: 'sofia.lara@municipio.gob.mx', especialidad: 'Diagnóstico hidráulico', fecha_contratacion: fecha(300), disponibilidad: 'Fuera de turno' },
-  { id_tecnico: 5, id_usuario: 6, nombre: 'Iván', apellidos: 'Castillo Lara', telefono: '777 310 4606', correo: 'ivan.castillo@municipio.gob.mx', especialidad: 'Telemetría IoT', fecha_contratacion: fecha(280), disponibilidad: 'En servicio' },
-  { id_tecnico: 6, id_usuario: 7, nombre: 'Sofía', apellidos: 'Navarro Cruz', telefono: '777 310 4607', correo: 'sofia.navarro@municipio.gob.mx', especialidad: 'Presión y bombeo', fecha_contratacion: fecha(240), disponibilidad: 'En servicio' },
-  { id_tecnico: 7, id_usuario: 8, nombre: 'Andrés', apellidos: 'Vega Rojas', telefono: '777 310 4608', correo: 'andres.vega@municipio.gob.mx', especialidad: 'Fugas y tuberías', fecha_contratacion: fecha(200), disponibilidad: 'En servicio' },
-  { id_tecnico: 8, id_usuario: 9, nombre: 'Paola', apellidos: 'Ríos Aguilar', telefono: '777 310 4609', correo: 'paola.rios@municipio.gob.mx', especialidad: 'Calidad del agua', fecha_contratacion: fecha(150), disponibilidad: 'En servicio' },
-  { id_tecnico: 9, id_usuario: 15, nombre: 'Luis', apellidos: 'Pérez Ochoa', telefono: '777 310 4610', correo: 'luis.perez@municipio.gob.mx', especialidad: 'Reparación de tuberías', fecha_contratacion: fecha(90), disponibilidad: 'En servicio' },
+  { id_tecnico: 1, id_usuario: 2, id_especialidad: 1, fecha_contratacion: fecha(380), disponibilidad: 'En servicio' },
+  { id_tecnico: 2, id_usuario: 3, id_especialidad: 4, fecha_contratacion: fecha(360), disponibilidad: 'En servicio' },
+  { id_tecnico: 3, id_usuario: 4, id_especialidad: 7, fecha_contratacion: fecha(355), disponibilidad: 'Disponible' },
+  { id_tecnico: 4, id_usuario: 5, id_especialidad: 10, fecha_contratacion: fecha(300), disponibilidad: 'Fuera de turno' },
+  { id_tecnico: 5, id_usuario: 6, id_especialidad: 5, fecha_contratacion: fecha(280), disponibilidad: 'En servicio' },
+  { id_tecnico: 6, id_usuario: 7, id_especialidad: 9, fecha_contratacion: fecha(240), disponibilidad: 'En servicio' },
+  { id_tecnico: 7, id_usuario: 8, id_especialidad: 2, fecha_contratacion: fecha(200), disponibilidad: 'En servicio' },
+  { id_tecnico: 8, id_usuario: 9, id_especialidad: 11, fecha_contratacion: fecha(150), disponibilidad: 'En servicio' },
+  { id_tecnico: 9, id_usuario: 15, id_especialidad: 1, fecha_contratacion: fecha(90), disponibilidad: 'En servicio' },
 ];
 
-aplicarCambios('tecnicos', tecnicos, 'id_tecnico');
+aplicarCambios('tecnicos', tecnicos, 'id_tecnico', (t) => Number.isInteger(t.id_especialidad));
 
 /* --------------------------------------------------------------------------
    Territorio
@@ -186,6 +201,8 @@ const viviendas = [
   { id_vivienda: 5, id_colonia: 5, id_ciudadano: 2, calle: 'Calle Encino', numero_exterior: '17', numero_interior: null, referencia: 'Esquina con Roble', numero_habitantes: 4, tipo_vivienda: 'Casa' },
 ];
 
+aplicarCambios('viviendas', viviendas, 'id_vivienda', (v) => 'numero_habitantes' in v);
+
 /* --------------------------------------------------------------------------
    Infraestructura
    -------------------------------------------------------------------------- */
@@ -196,34 +213,34 @@ const fuentesAbastecimiento = [
 ];
 
 const depositos = [
-  { id_deposito: 1, id_colonia: 3, nombre_deposito: 'Tanque Los Fuertes', capacidad_litros: 50000, nivel_actual_litros: 9000, tipo_deposito: 'Tanque elevado', ubicacion: 'Av. Reforma y Calle 5', fecha_instalacion: fecha(2900), estado: 'operativo' },
-  { id_deposito: 2, id_colonia: 2, nombre_deposito: 'Cisterna San Baltazar', capacidad_litros: 50000, nivel_actual_litros: 33500, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle Fresno 40', fecha_instalacion: fecha(2500), estado: 'operativo' },
-  { id_deposito: 3, id_colonia: 4, nombre_deposito: 'Depósito La Paz', capacidad_litros: 50000, nivel_actual_litros: 22000, tipo_deposito: 'Depósito superficial', ubicacion: 'Priv. Norte s/n', fecha_instalacion: fecha(2200), estado: 'operativo' },
-  { id_deposito: 4, id_colonia: 1, nombre_deposito: 'Tanque Centro', capacidad_litros: 50000, nivel_actual_litros: 43000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Hidalgo 10', fecha_instalacion: fecha(3100), estado: 'operativo' },
-  { id_deposito: 5, id_colonia: 3, nombre_deposito: 'Cisterna Reforma', capacidad_litros: 50000, nivel_actual_litros: 36500, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Av. Reforma 300', fecha_instalacion: fecha(1900), estado: 'operativo' },
-  { id_deposito: 6, id_colonia: 5, nombre_deposito: 'Depósito Norte', capacidad_litros: 50000, nivel_actual_litros: 8000, tipo_deposito: 'Depósito superficial', ubicacion: 'Calle Encino 2', fecha_instalacion: fecha(1800), estado: 'operativo' },
-  { id_deposito: 7, id_colonia: 1, nombre_deposito: 'Cisterna Mercado Centro', capacidad_litros: 30000, nivel_actual_litros: 21000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Mercado municipal', fecha_instalacion: fecha(2000), estado: 'operativo' },
-  { id_deposito: 8, id_colonia: 2, nombre_deposito: 'Tanque Alto San Baltazar', capacidad_litros: 60000, nivel_actual_litros: 41000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Pino 3', fecha_instalacion: fecha(2600), estado: 'operativo' },
-  { id_deposito: 9, id_colonia: 2, nombre_deposito: 'Cisterna Escuela San Baltazar', capacidad_litros: 20000, nivel_actual_litros: 15000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Escuela primaria', fecha_instalacion: fecha(1500), estado: 'operativo' },
-  { id_deposito: 10, id_colonia: 3, nombre_deposito: 'Tanque Bajo Los Fuertes', capacidad_litros: 40000, nivel_actual_litros: 26000, tipo_deposito: 'Depósito superficial', ubicacion: 'Calle 9 s/n', fecha_instalacion: fecha(2300), estado: 'operativo' },
-  { id_deposito: 11, id_colonia: 3, nombre_deposito: 'Cisterna Los Fuertes Sur', capacidad_litros: 20000, nivel_actual_litros: 12000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle 2 y Reforma', fecha_instalacion: fecha(1400), estado: 'operativo' },
-  { id_deposito: 12, id_colonia: 4, nombre_deposito: 'Tanque La Paz Oriente', capacidad_litros: 50000, nivel_actual_litros: 30000, tipo_deposito: 'Tanque elevado', ubicacion: 'Av. de la Paz 80', fecha_instalacion: fecha(2100), estado: 'operativo' },
-  { id_deposito: 13, id_colonia: 4, nombre_deposito: 'Cisterna La Paz Poniente', capacidad_litros: 25000, nivel_actual_litros: 14000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle Olivo 15', fecha_instalacion: fecha(1300), estado: 'operativo' },
-  { id_deposito: 14, id_colonia: 5, nombre_deposito: 'Tanque Lomas Alto', capacidad_litros: 60000, nivel_actual_litros: 45000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Roble 50', fecha_instalacion: fecha(1900), estado: 'operativo' },
-  { id_deposito: 15, id_colonia: 5, nombre_deposito: 'Cisterna Lomas Centro', capacidad_litros: 30000, nivel_actual_litros: 18000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Plaza Lomas', fecha_instalacion: fecha(1200), estado: 'operativo' },
-  { id_deposito: 16, id_colonia: 1, nombre_deposito: 'Tanque Elevado Centro', capacidad_litros: 40000, nivel_actual_litros: 32000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Juárez 5', fecha_instalacion: fecha(3300), estado: 'operativo' },
-  { id_deposito: 17, id_colonia: 1, nombre_deposito: 'Cisterna Clínica Centro', capacidad_litros: 15000, nivel_actual_litros: 9000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Clínica municipal', fecha_instalacion: fecha(1100), estado: 'operativo' },
-  { id_deposito: 18, id_colonia: 2, nombre_deposito: 'Tanque Mirador San Baltazar', capacidad_litros: 45000, nivel_actual_litros: 27000, tipo_deposito: 'Tanque elevado', ubicacion: 'Mirador', fecha_instalacion: fecha(2400), estado: 'operativo' },
-  { id_deposito: 19, id_colonia: 2, nombre_deposito: 'Cisterna Deportivo San Baltazar', capacidad_litros: 20000, nivel_actual_litros: 11000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Unidad deportiva', fecha_instalacion: fecha(1000), estado: 'operativo' },
-  { id_deposito: 20, id_colonia: 3, nombre_deposito: 'Tanque Cerro Los Fuertes', capacidad_litros: 50000, nivel_actual_litros: 33000, tipo_deposito: 'Tanque elevado', ubicacion: 'Cerro de Los Fuertes', fecha_instalacion: fecha(3000), estado: 'operativo' },
-  { id_deposito: 21, id_colonia: 3, nombre_deposito: 'Cisterna Primaria Los Fuertes', capacidad_litros: 15000, nivel_actual_litros: 8000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Escuela primaria', fecha_instalacion: fecha(900), estado: 'operativo' },
-  { id_deposito: 22, id_colonia: 4, nombre_deposito: 'Tanque Jardines La Paz', capacidad_litros: 55000, nivel_actual_litros: 36000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Jardín 1', fecha_instalacion: fecha(2800), estado: 'operativo' },
-  { id_deposito: 23, id_colonia: 4, nombre_deposito: 'Cisterna Mercado La Paz', capacidad_litros: 20000, nivel_actual_litros: 13000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Mercado La Paz', fecha_instalacion: fecha(800), estado: 'operativo' },
-  { id_deposito: 24, id_colonia: 5, nombre_deposito: 'Tanque Lomas Poniente', capacidad_litros: 45000, nivel_actual_litros: 29000, tipo_deposito: 'Depósito superficial', ubicacion: 'Calle Cedro 30', fecha_instalacion: fecha(1700), estado: 'operativo' },
-  { id_deposito: 25, id_colonia: 5, nombre_deposito: 'Cisterna Lomas Oriente', capacidad_litros: 20000, nivel_actual_litros: 10500, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle Ciprés 12', fecha_instalacion: fecha(700), estado: 'operativo' },
+  { id_deposito: 1, id_red: 1, id_colonia: 3, nombre_deposito: 'Tanque Los Fuertes', capacidad_litros: 50000, nivel_actual_litros: 9000, tipo_deposito: 'Tanque elevado', ubicacion: 'Av. Reforma y Calle 5', fecha_instalacion: fecha(2900), estado: 'operativo' },
+  { id_deposito: 2, id_red: 1, id_colonia: 2, nombre_deposito: 'Cisterna San Baltazar', capacidad_litros: 50000, nivel_actual_litros: 33500, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle Fresno 40', fecha_instalacion: fecha(2500), estado: 'operativo' },
+  { id_deposito: 3, id_red: 2, id_colonia: 4, nombre_deposito: 'Depósito La Paz', capacidad_litros: 50000, nivel_actual_litros: 22000, tipo_deposito: 'Depósito superficial', ubicacion: 'Priv. Norte s/n', fecha_instalacion: fecha(2200), estado: 'operativo' },
+  { id_deposito: 4, id_red: 1, id_colonia: 1, nombre_deposito: 'Tanque Centro', capacidad_litros: 50000, nivel_actual_litros: 43000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Hidalgo 10', fecha_instalacion: fecha(3100), estado: 'operativo' },
+  { id_deposito: 5, id_red: 1, id_colonia: 3, nombre_deposito: 'Cisterna Reforma', capacidad_litros: 50000, nivel_actual_litros: 36500, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Av. Reforma 300', fecha_instalacion: fecha(1900), estado: 'operativo' },
+  { id_deposito: 6, id_red: 2, id_colonia: 5, nombre_deposito: 'Depósito Norte', capacidad_litros: 50000, nivel_actual_litros: 8000, tipo_deposito: 'Depósito superficial', ubicacion: 'Calle Encino 2', fecha_instalacion: fecha(1800), estado: 'operativo' },
+  { id_deposito: 7, id_red: 1, id_colonia: 1, nombre_deposito: 'Cisterna Mercado Centro', capacidad_litros: 30000, nivel_actual_litros: 21000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Mercado municipal', fecha_instalacion: fecha(2000), estado: 'operativo' },
+  { id_deposito: 8, id_red: 1, id_colonia: 2, nombre_deposito: 'Tanque Alto San Baltazar', capacidad_litros: 60000, nivel_actual_litros: 41000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Pino 3', fecha_instalacion: fecha(2600), estado: 'operativo' },
+  { id_deposito: 9, id_red: 1, id_colonia: 2, nombre_deposito: 'Cisterna Escuela San Baltazar', capacidad_litros: 20000, nivel_actual_litros: 15000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Escuela primaria', fecha_instalacion: fecha(1500), estado: 'operativo' },
+  { id_deposito: 10, id_red: 1, id_colonia: 3, nombre_deposito: 'Tanque Bajo Los Fuertes', capacidad_litros: 40000, nivel_actual_litros: 26000, tipo_deposito: 'Depósito superficial', ubicacion: 'Calle 9 s/n', fecha_instalacion: fecha(2300), estado: 'operativo' },
+  { id_deposito: 11, id_red: 1, id_colonia: 3, nombre_deposito: 'Cisterna Los Fuertes Sur', capacidad_litros: 20000, nivel_actual_litros: 12000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle 2 y Reforma', fecha_instalacion: fecha(1400), estado: 'operativo' },
+  { id_deposito: 12, id_red: 2, id_colonia: 4, nombre_deposito: 'Tanque La Paz Oriente', capacidad_litros: 50000, nivel_actual_litros: 30000, tipo_deposito: 'Tanque elevado', ubicacion: 'Av. de la Paz 80', fecha_instalacion: fecha(2100), estado: 'operativo' },
+  { id_deposito: 13, id_red: 2, id_colonia: 4, nombre_deposito: 'Cisterna La Paz Poniente', capacidad_litros: 25000, nivel_actual_litros: 14000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle Olivo 15', fecha_instalacion: fecha(1300), estado: 'operativo' },
+  { id_deposito: 14, id_red: 2, id_colonia: 5, nombre_deposito: 'Tanque Lomas Alto', capacidad_litros: 60000, nivel_actual_litros: 45000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Roble 50', fecha_instalacion: fecha(1900), estado: 'operativo' },
+  { id_deposito: 15, id_red: 2, id_colonia: 5, nombre_deposito: 'Cisterna Lomas Centro', capacidad_litros: 30000, nivel_actual_litros: 18000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Plaza Lomas', fecha_instalacion: fecha(1200), estado: 'operativo' },
+  { id_deposito: 16, id_red: 1, id_colonia: 1, nombre_deposito: 'Tanque Elevado Centro', capacidad_litros: 40000, nivel_actual_litros: 32000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Juárez 5', fecha_instalacion: fecha(3300), estado: 'operativo' },
+  { id_deposito: 17, id_red: 1, id_colonia: 1, nombre_deposito: 'Cisterna Clínica Centro', capacidad_litros: 15000, nivel_actual_litros: 9000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Clínica municipal', fecha_instalacion: fecha(1100), estado: 'operativo' },
+  { id_deposito: 18, id_red: 1, id_colonia: 2, nombre_deposito: 'Tanque Mirador San Baltazar', capacidad_litros: 45000, nivel_actual_litros: 27000, tipo_deposito: 'Tanque elevado', ubicacion: 'Mirador', fecha_instalacion: fecha(2400), estado: 'operativo' },
+  { id_deposito: 19, id_red: 1, id_colonia: 2, nombre_deposito: 'Cisterna Deportivo San Baltazar', capacidad_litros: 20000, nivel_actual_litros: 11000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Unidad deportiva', fecha_instalacion: fecha(1000), estado: 'operativo' },
+  { id_deposito: 20, id_red: 1, id_colonia: 3, nombre_deposito: 'Tanque Cerro Los Fuertes', capacidad_litros: 50000, nivel_actual_litros: 33000, tipo_deposito: 'Tanque elevado', ubicacion: 'Cerro de Los Fuertes', fecha_instalacion: fecha(3000), estado: 'operativo' },
+  { id_deposito: 21, id_red: 1, id_colonia: 3, nombre_deposito: 'Cisterna Primaria Los Fuertes', capacidad_litros: 15000, nivel_actual_litros: 8000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Escuela primaria', fecha_instalacion: fecha(900), estado: 'operativo' },
+  { id_deposito: 22, id_red: 2, id_colonia: 4, nombre_deposito: 'Tanque Jardines La Paz', capacidad_litros: 55000, nivel_actual_litros: 36000, tipo_deposito: 'Tanque elevado', ubicacion: 'Calle Jardín 1', fecha_instalacion: fecha(2800), estado: 'operativo' },
+  { id_deposito: 23, id_red: 2, id_colonia: 4, nombre_deposito: 'Cisterna Mercado La Paz', capacidad_litros: 20000, nivel_actual_litros: 13000, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Mercado La Paz', fecha_instalacion: fecha(800), estado: 'operativo' },
+  { id_deposito: 24, id_red: 2, id_colonia: 5, nombre_deposito: 'Tanque Lomas Poniente', capacidad_litros: 45000, nivel_actual_litros: 29000, tipo_deposito: 'Depósito superficial', ubicacion: 'Calle Cedro 30', fecha_instalacion: fecha(1700), estado: 'operativo' },
+  { id_deposito: 25, id_red: 2, id_colonia: 5, nombre_deposito: 'Cisterna Lomas Oriente', capacidad_litros: 20000, nivel_actual_litros: 10500, tipo_deposito: 'Cisterna subterránea', ubicacion: 'Calle Ciprés 12', fecha_instalacion: fecha(700), estado: 'operativo' },
 ];
 
-aplicarCambios('depositos', depositos, 'id_deposito');
+aplicarCambios('depositos', depositos, 'id_deposito', (d) => 'id_red' in d);
 
 const abastecimientos = [
   { id_abastecimiento: 1, id_deposito: 4, id_fuente: 2, id_usuario_responsable: 1, fecha_hora: fechaHora(7, '06:00'), cantidad_litros: 1750000 },
@@ -258,13 +275,22 @@ const tuberias = [
   { id_tuberia: 3, id_red: 2, codigo_tuberia: 'TB-LP-008', material: 'Hierro dúctil', diametro: 8, longitud_metros: 450, fecha_instalacion: fecha(3000), estado: 'operativa', ubicacion: 'Priv. Norte, La Paz' },
 ];
 
+/* Tabla modelo_sensor: marca, modelo y tipo de cada modelo de sensor. */
+const modelosSensor = [
+  { id_modelo: 1, marca: 'Siemens', modelo: 'LUT400', tipo_sensor: 'Nivel ultrasónico' },
+  { id_modelo: 2, marca: 'WIKA', modelo: 'A-10', tipo_sensor: 'Presión' },
+  { id_modelo: 3, marca: 'Endress+Hauser', modelo: 'FMU30', tipo_sensor: 'Nivel ultrasónico' },
+  { id_modelo: 4, marca: 'Honeywell', modelo: 'PX2', tipo_sensor: 'Presión' },
+  { id_modelo: 5, marca: 'Maxim', modelo: 'DS18B20', tipo_sensor: 'Temperatura' },
+];
+
 /* Dos sensores por depósito (nivel y presión). Dos sensores de presión sin conexión. */
 const sensores = depositos.flatMap((d) => [
-  { id_sensor: d.id_deposito * 2 - 1, id_deposito: d.id_deposito, tipo_sensor: 'Nivel ultrasónico', marca: 'Siemens', modelo: 'LUT400', fecha_instalacion: d.fecha_instalacion, ultima_conexion: haceMinutos(1), estado: 'en línea' },
-  { id_sensor: d.id_deposito * 2, id_deposito: d.id_deposito, tipo_sensor: 'Presión', marca: 'WIKA', modelo: 'A-10', fecha_instalacion: d.fecha_instalacion, ultima_conexion: [5, 17].includes(d.id_deposito) ? haceMinutos(190) : haceMinutos(1), estado: [5, 17].includes(d.id_deposito) ? 'sin conexión' : 'en línea' },
+  { id_sensor: d.id_deposito * 2 - 1, id_deposito: d.id_deposito, id_modelo: 1, fecha_instalacion: d.fecha_instalacion, ultima_conexion: haceMinutos(1), estado: 'en línea' },
+  { id_sensor: d.id_deposito * 2, id_deposito: d.id_deposito, id_modelo: 2, fecha_instalacion: d.fecha_instalacion, ultima_conexion: [5, 17].includes(d.id_deposito) ? haceMinutos(190) : haceMinutos(1), estado: [5, 17].includes(d.id_deposito) ? 'sin conexión' : 'en línea' },
 ]);
 
-aplicarCambios('sensores', sensores, 'id_sensor');
+aplicarCambios('sensores', sensores, 'id_sensor', (x) => 'id_modelo' in x);
 
 /*
  * Lecturas del sensor de nivel de cada depósito: una por hora en las últimas 24 h
@@ -308,25 +334,29 @@ const categoriasProblemas = [
   { id_categoria: 5, nombre_categoria: 'Contaminación', descripcion: 'Agua turbia, con olor, sabor o sedimento', nivel_gravedad: 'Media', estado: 'activa' },
 ];
 
+/*
+ * Tabla reporte: el ciudadano y la colonia no se guardan aquí; se obtienen con un JOIN
+ * reporte → vivienda → colonia / ciudadano. id_tuberia es opcional.
+ */
 const reportes = [
-  { id_reporte: 188, id_ciudadano: 1, id_categoria: 2, id_vivienda: 1, id_tuberia: 1, titulo: 'Fuga en banqueta', descripcion: 'Fuga constante frente al domicilio.', fecha_reporte: fecha(50), hora_reporte: '08:40:00', ubicacion: 'Av. Reforma 184', fotografia: null, nivel_prioridad: 'Alta', estado: 'Cerrado' },
-  { id_reporte: 189, id_ciudadano: 2, id_categoria: 3, id_vivienda: 2, id_tuberia: null, titulo: 'Poca presión en la mañana', descripcion: 'El agua apenas sube al tinaco.', fecha_reporte: fecha(40), hora_reporte: '08:10:00', ubicacion: 'Calle Fresno 22', fotografia: null, nivel_prioridad: 'Media', estado: 'Cerrado' },
-  { id_reporte: 190, id_ciudadano: 3, id_categoria: 4, id_vivienda: 3, id_tuberia: null, titulo: 'Sin agua desde ayer', descripcion: 'No llegó el agua en el horario.', fecha_reporte: fecha(35), hora_reporte: '07:55:00', ubicacion: 'Priv. Norte 8', fotografia: null, nivel_prioridad: 'Alta', estado: 'Cerrado' },
-  { id_reporte: 191, id_ciudadano: 4, id_categoria: 5, id_vivienda: 4, id_tuberia: null, titulo: 'Agua turbia', descripcion: 'Sale agua color café.', fecha_reporte: fecha(20), hora_reporte: '08:20:00', ubicacion: 'Calle Hidalgo 45', fotografia: null, nivel_prioridad: 'Media', estado: 'Cerrado' },
-  { id_reporte: 192, id_ciudadano: 2, id_categoria: 2, id_vivienda: 5, id_tuberia: null, titulo: 'Fuga en esquina', descripcion: 'Charco permanente en la esquina.', fecha_reporte: fecha(12), hora_reporte: '08:35:00', ubicacion: 'Calle Encino 17', fotografia: null, nivel_prioridad: 'Alta', estado: 'Cerrado' },
-  { id_reporte: 193, id_ciudadano: 1, id_categoria: 3, id_vivienda: 1, id_tuberia: null, titulo: 'Baja presión', descripcion: 'Presión baja toda la tarde.', fecha_reporte: fecha(8), hora_reporte: '08:05:00', ubicacion: 'Av. Reforma 184', fotografia: null, nivel_prioridad: 'Media', estado: 'Cerrado' },
-  { id_reporte: 194, id_ciudadano: 1, id_categoria: 5, id_vivienda: 1, id_tuberia: null, titulo: 'Olor en el agua', descripcion: 'El agua tiene olor a cloro fuerte.', fecha_reporte: fecha(6), hora_reporte: '13:00:00', ubicacion: 'Av. Reforma 184', fotografia: null, nivel_prioridad: 'Baja', estado: 'Sin asignar' },
-  { id_reporte: 195, id_ciudadano: 4, id_categoria: 3, id_vivienda: 4, id_tuberia: null, titulo: 'Presión irregular', descripcion: 'La presión sube y baja.', fecha_reporte: fecha(5), hora_reporte: '17:15:00', ubicacion: 'Calle Hidalgo 45', fotografia: null, nivel_prioridad: 'Baja', estado: 'Sin asignar' },
-  { id_reporte: 196, id_ciudadano: 2, id_categoria: 5, id_vivienda: 5, id_tuberia: null, titulo: 'Sedimento en el agua', descripcion: 'Aparece arena en el filtro.', fecha_reporte: fecha(4), hora_reporte: '08:50:00', ubicacion: 'Calle Encino 17', fotografia: null, nivel_prioridad: 'Baja', estado: 'En proceso' },
-  { id_reporte: 197, id_ciudadano: 3, id_categoria: 3, id_vivienda: 3, id_tuberia: 3, titulo: 'Baja presión en privada', descripcion: 'Toda la privada tiene poca presión.', fecha_reporte: fecha(4), hora_reporte: '10:30:00', ubicacion: 'Priv. Norte 8', fotografia: null, nivel_prioridad: 'Media', estado: 'Diagnóstico' },
-  { id_reporte: 198, id_ciudadano: 2, id_categoria: 5, id_vivienda: 2, id_tuberia: null, titulo: 'Agua blanquecina', descripcion: 'El agua sale con burbujas.', fecha_reporte: fecha(3), hora_reporte: '11:05:00', ubicacion: 'Calle Fresno 22', fotografia: null, nivel_prioridad: 'Baja', estado: 'En proceso' },
-  { id_reporte: 199, id_ciudadano: 1, id_categoria: 3, id_vivienda: 1, id_tuberia: 1, titulo: 'Presión baja en la tarde', descripcion: 'Después de las 16:00 casi no hay presión.', fecha_reporte: fecha(3), hora_reporte: '16:40:00', ubicacion: 'Av. Reforma 184', fotografia: null, nivel_prioridad: 'Media', estado: 'En proceso' },
-  { id_reporte: 200, id_ciudadano: 4, id_categoria: 5, id_vivienda: 4, id_tuberia: null, titulo: 'Sabor metálico', descripcion: 'El agua tiene sabor metálico.', fecha_reporte: fecha(2), hora_reporte: '09:10:00', ubicacion: 'Calle Hidalgo 45', fotografia: null, nivel_prioridad: 'Baja', estado: 'Diagnóstico' },
-  { id_reporte: 201, id_ciudadano: 4, id_categoria: 4, id_vivienda: 4, id_tuberia: null, titulo: 'Falta de agua', descripcion: 'No llegó el agua en el horario de tandeo.', fecha_reporte: fecha(1), hora_reporte: '15:31:00', ubicacion: 'Circuito Sur 114', fotografia: null, nivel_prioridad: 'Media', estado: 'Programado' },
-  { id_reporte: 202, id_ciudadano: 3, id_categoria: 3, id_vivienda: 3, id_tuberia: 3, titulo: 'Baja presión', descripcion: 'La presión bajó desde la mañana.', fecha_reporte: fecha(1), hora_reporte: '18:05:00', ubicacion: 'Priv. Norte 8', fotografia: null, nivel_prioridad: 'Media', estado: 'Diagnóstico' },
-  { id_reporte: 203, id_ciudadano: 2, id_categoria: 2, id_vivienda: 2, id_tuberia: 2, titulo: 'Fuga en calle', descripcion: 'Fuga que corre por toda la calle.', fecha_reporte: fecha(0), hora_reporte: '08:16:00', ubicacion: 'Calle Fresno 22', fotografia: null, nivel_prioridad: 'Alta', estado: 'En proceso' },
-  { id_reporte: 204, id_ciudadano: 1, id_categoria: 1, id_vivienda: 1, id_tuberia: 1, titulo: 'Fuga abundante sobre vía principal', descripcion: 'El agua está saliendo desde una grieta visible en el pavimento y ya cubre ambos carriles.', fecha_reporte: fecha(0), hora_reporte: '09:42:00', ubicacion: 'Av. Reforma 184', fotografia: 'reportes/rep-204.jpg', nivel_prioridad: 'Crítica', estado: 'Sin asignar' },
-  { id_reporte: 205, id_ciudadano: 4, id_categoria: 5, id_vivienda: 4, id_tuberia: null, titulo: 'Agua turbia', descripcion: 'El agua salió turbia en la mañana.', fecha_reporte: fecha(0), hora_reporte: '10:05:00', ubicacion: 'Calle Hidalgo 45', fotografia: null, nivel_prioridad: 'Baja', estado: 'Sin asignar' },
+  { id_reporte: 188, id_categoria: 2, id_vivienda: 1, id_tuberia: 1, titulo: 'Fuga en banqueta', descripcion: 'Fuga constante frente al domicilio.', fecha_reporte: fecha(50), hora_reporte: '08:40:00', ubicacion: 'Av. Reforma 184', nivel_prioridad: 'Alta', estado: 'Cerrado' },
+  { id_reporte: 189, id_categoria: 3, id_vivienda: 2, id_tuberia: null, titulo: 'Poca presión en la mañana', descripcion: 'El agua apenas sube al tinaco.', fecha_reporte: fecha(40), hora_reporte: '08:10:00', ubicacion: 'Calle Fresno 22', nivel_prioridad: 'Media', estado: 'Cerrado' },
+  { id_reporte: 190, id_categoria: 4, id_vivienda: 3, id_tuberia: null, titulo: 'Sin agua desde ayer', descripcion: 'No llegó el agua en el horario.', fecha_reporte: fecha(35), hora_reporte: '07:55:00', ubicacion: 'Priv. Norte 8', nivel_prioridad: 'Alta', estado: 'Cerrado' },
+  { id_reporte: 191, id_categoria: 5, id_vivienda: 4, id_tuberia: null, titulo: 'Agua turbia', descripcion: 'Sale agua color café.', fecha_reporte: fecha(20), hora_reporte: '08:20:00', ubicacion: 'Calle Hidalgo 45', nivel_prioridad: 'Media', estado: 'Cerrado' },
+  { id_reporte: 192, id_categoria: 2, id_vivienda: 5, id_tuberia: null, titulo: 'Fuga en esquina', descripcion: 'Charco permanente en la esquina.', fecha_reporte: fecha(12), hora_reporte: '08:35:00', ubicacion: 'Calle Encino 17', nivel_prioridad: 'Alta', estado: 'Cerrado' },
+  { id_reporte: 193, id_categoria: 3, id_vivienda: 1, id_tuberia: null, titulo: 'Baja presión', descripcion: 'Presión baja toda la tarde.', fecha_reporte: fecha(8), hora_reporte: '08:05:00', ubicacion: 'Av. Reforma 184', nivel_prioridad: 'Media', estado: 'Cerrado' },
+  { id_reporte: 194, id_categoria: 5, id_vivienda: 1, id_tuberia: null, titulo: 'Olor en el agua', descripcion: 'El agua tiene olor a cloro fuerte.', fecha_reporte: fecha(6), hora_reporte: '13:00:00', ubicacion: 'Av. Reforma 184', nivel_prioridad: 'Baja', estado: 'Sin asignar' },
+  { id_reporte: 195, id_categoria: 3, id_vivienda: 4, id_tuberia: null, titulo: 'Presión irregular', descripcion: 'La presión sube y baja.', fecha_reporte: fecha(5), hora_reporte: '17:15:00', ubicacion: 'Calle Hidalgo 45', nivel_prioridad: 'Baja', estado: 'Sin asignar' },
+  { id_reporte: 196, id_categoria: 5, id_vivienda: 5, id_tuberia: null, titulo: 'Sedimento en el agua', descripcion: 'Aparece arena en el filtro.', fecha_reporte: fecha(4), hora_reporte: '08:50:00', ubicacion: 'Calle Encino 17', nivel_prioridad: 'Baja', estado: 'En proceso' },
+  { id_reporte: 197, id_categoria: 3, id_vivienda: 3, id_tuberia: 3, titulo: 'Baja presión en privada', descripcion: 'Toda la privada tiene poca presión.', fecha_reporte: fecha(4), hora_reporte: '10:30:00', ubicacion: 'Priv. Norte 8', nivel_prioridad: 'Media', estado: 'Diagnóstico' },
+  { id_reporte: 198, id_categoria: 5, id_vivienda: 2, id_tuberia: null, titulo: 'Agua blanquecina', descripcion: 'El agua sale con burbujas.', fecha_reporte: fecha(3), hora_reporte: '11:05:00', ubicacion: 'Calle Fresno 22', nivel_prioridad: 'Baja', estado: 'En proceso' },
+  { id_reporte: 199, id_categoria: 3, id_vivienda: 1, id_tuberia: 1, titulo: 'Presión baja en la tarde', descripcion: 'Después de las 16:00 casi no hay presión.', fecha_reporte: fecha(3), hora_reporte: '16:40:00', ubicacion: 'Av. Reforma 184', nivel_prioridad: 'Media', estado: 'En proceso' },
+  { id_reporte: 200, id_categoria: 5, id_vivienda: 4, id_tuberia: null, titulo: 'Sabor metálico', descripcion: 'El agua tiene sabor metálico.', fecha_reporte: fecha(2), hora_reporte: '09:10:00', ubicacion: 'Calle Hidalgo 45', nivel_prioridad: 'Baja', estado: 'Diagnóstico' },
+  { id_reporte: 201, id_categoria: 4, id_vivienda: 4, id_tuberia: null, titulo: 'Falta de agua', descripcion: 'No llegó el agua en el horario de tandeo.', fecha_reporte: fecha(1), hora_reporte: '15:31:00', ubicacion: 'Calle Hidalgo 45', nivel_prioridad: 'Media', estado: 'Programado' },
+  { id_reporte: 202, id_categoria: 3, id_vivienda: 3, id_tuberia: 3, titulo: 'Baja presión', descripcion: 'La presión bajó desde la mañana.', fecha_reporte: fecha(1), hora_reporte: '18:05:00', ubicacion: 'Priv. Norte 8', nivel_prioridad: 'Media', estado: 'Diagnóstico' },
+  { id_reporte: 203, id_categoria: 2, id_vivienda: 2, id_tuberia: 2, titulo: 'Fuga en calle', descripcion: 'Fuga que corre por toda la calle.', fecha_reporte: fecha(0), hora_reporte: '08:16:00', ubicacion: 'Calle Fresno 22', nivel_prioridad: 'Alta', estado: 'En proceso' },
+  { id_reporte: 204, id_categoria: 1, id_vivienda: 1, id_tuberia: 1, titulo: 'Fuga abundante sobre vía principal', descripcion: 'El agua está saliendo desde una grieta visible en el pavimento y ya cubre ambos carriles.', fecha_reporte: fecha(0), hora_reporte: '09:42:00', ubicacion: 'Av. Reforma 184', nivel_prioridad: 'Crítica', estado: 'Sin asignar' },
+  { id_reporte: 205, id_categoria: 5, id_vivienda: 4, id_tuberia: null, titulo: 'Agua turbia', descripcion: 'El agua salió turbia en la mañana.', fecha_reporte: fecha(0), hora_reporte: '10:05:00', ubicacion: 'Calle Hidalgo 45', nivel_prioridad: 'Baja', estado: 'Sin asignar' },
 ];
 
 const asignaciones = [
@@ -347,6 +377,24 @@ const asignaciones = [
   { id_asignacion: 13, id_reporte: 202, id_tecnico: 1, fecha_asignacion: fechaHora(0, '08:20'), fecha_inicio: fechaHora(0, '08:45'), fecha_termino: null, observaciones: 'Revisión de válvula.', estado: 'En sitio', resultado_atencion: null },
   { id_asignacion: 14, id_reporte: 203, id_tecnico: 2, fecha_asignacion: fechaHora(0, '08:25'), fecha_inicio: fechaHora(0, '08:50'), fecha_termino: null, observaciones: 'Excavación para localizar la fuga.', estado: 'En sitio', resultado_atencion: null },
 ];
+
+aplicarCambios('reportes', reportes, 'id_reporte');
+aplicarCambios('asignaciones', asignaciones, 'id_asignacion');
+
+/* Tabla evidencia_reporte: fotografías de cada reporte (hasta 3). url_fotografia es una ruta,
+   una URL o, en esta simulación, la imagen comprimida como data-URI. */
+const fotoEjemplo = (texto, color) =>
+  `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320"><rect width="480" height="320" fill="${color}"/><path d="M0 250 Q120 200 240 240 T480 230 V320 H0Z" fill="#0f172a22"/><circle cx="380" cy="80" r="34" fill="#ffffff55"/><text x="24" y="296" font-family="Arial" font-size="20" fill="#0f172a">${texto}</text></svg>`,
+  )}`;
+
+const evidencias = [
+  { id_evidencia: 1, id_reporte: 204, url_fotografia: fotoEjemplo('Grieta en el pavimento', '#bae6fd'), descripcion: 'Grieta por donde sale el agua.', fecha_carga: fechaHora(0, '09:43') },
+  { id_evidencia: 2, id_reporte: 204, url_fotografia: fotoEjemplo('Agua sobre ambos carriles', '#7dd3fc'), descripcion: 'El agua ya cubre los dos carriles.', fecha_carga: fechaHora(0, '09:44') },
+  { id_evidencia: 3, id_reporte: 203, url_fotografia: fotoEjemplo('Fuga en la calle', '#a7f3d0'), descripcion: 'Fuga visible frente al número 22.', fecha_carga: fechaHora(0, '08:17') },
+];
+
+aplicarCambios('evidencias', evidencias, 'id_evidencia');
 
 /* --------------------------------------------------------------------------
    Mantenimiento y notificaciones
@@ -383,14 +431,44 @@ const buscarPorId = (tabla, campo, id) => responder(tabla.find((fila) => fila[ca
 /* Usuarios y roles */
 export const obtenerRoles = () => responder(roles);
 export const obtenerRol = (id) => buscarPorId(roles, 'id_rol', id);
+/*
+ * Las tablas guardan solo sus columnas. Estas "vistas" devuelven el registro con lo que
+ * se obtiene por JOIN, como respondería el API (técnico → usuario y especialidad,
+ * ciudadano → usuario, sensor → modelo_sensor).
+ */
+const persona = (idUsuario) => {
+  const u = usuarios.find((x) => x.id_usuario === idUsuario);
+  return {
+    nombre: u?.nombre ?? '',
+    apellido_paterno: u?.apellido_paterno ?? '',
+    apellido_materno: u?.apellido_materno ?? null,
+    apellidos: [u?.apellido_paterno, u?.apellido_materno].filter(Boolean).join(' '),
+    telefono: u?.telefono ?? null,
+    correo: u?.correo ?? '',
+  };
+};
+const vistaTecnico = (t) =>
+  t && {
+    ...t,
+    ...persona(t.id_usuario),
+    especialidad: especialidades.find((e) => e.id_especialidad === t.id_especialidad)?.especialidad ?? '',
+  };
+const vistaCiudadano = (c) => c && { ...c, ...persona(c.id_usuario) };
+const vistaSensor = (x) => {
+  const m = x && modelosSensor.find((mo) => mo.id_modelo === x.id_modelo);
+  return x && { ...x, marca: m?.marca ?? '', modelo: m?.modelo ?? '', tipo_sensor: m?.tipo_sensor ?? '' };
+};
+const buscarVista = (tabla, campo, id, vista) => responder(vista(tabla.find((f) => f[campo] === Number(id))) ?? null);
+
 export const obtenerUsuarios = () => responder(usuarios);
 export const obtenerUsuario = (id) => buscarPorId(usuarios, 'id_usuario', id);
 export const obtenerUsuarioRoles = (idUsuario) =>
   responder(idUsuario === undefined ? usuarioRoles : usuarioRoles.filter((ur) => ur.id_usuario === Number(idUsuario)));
-export const obtenerCiudadanos = () => responder(ciudadanos);
-export const obtenerCiudadano = (id) => buscarPorId(ciudadanos, 'id_ciudadano', id);
-export const obtenerTecnicos = () => responder(tecnicos);
-export const obtenerTecnico = (id) => buscarPorId(tecnicos, 'id_tecnico', id);
+export const obtenerCiudadanos = () => responder(ciudadanos.map(vistaCiudadano));
+export const obtenerCiudadano = (id) => buscarVista(ciudadanos, 'id_ciudadano', id, vistaCiudadano);
+export const obtenerTecnicos = () => responder(tecnicos.map(vistaTecnico));
+export const obtenerTecnico = (id) => buscarVista(tecnicos, 'id_tecnico', id, vistaTecnico);
+export const obtenerEspecialidades = () => responder(especialidades);
 
 /* Territorio */
 export const obtenerColonias = () => responder(colonias);
@@ -409,8 +487,9 @@ export const obtenerRedHidraulica = (id) => buscarPorId(redesHidraulicas, 'id_re
 export const obtenerColoniaRedes = () => responder(coloniaRedes);
 export const obtenerTuberias = () => responder(tuberias);
 export const obtenerTuberia = (id) => buscarPorId(tuberias, 'id_tuberia', id);
-export const obtenerSensores = () => responder(sensores);
-export const obtenerSensor = (id) => buscarPorId(sensores, 'id_sensor', id);
+export const obtenerSensores = () => responder(sensores.map(vistaSensor));
+export const obtenerSensor = (id) => buscarVista(sensores, 'id_sensor', id, vistaSensor);
+export const obtenerModelosSensor = () => responder(modelosSensor);
 export const obtenerMediciones = () => responder(mediciones);
 
 /* Reportes y atención */
@@ -420,6 +499,8 @@ export const obtenerReportes = () => responder(reportes);
 export const obtenerReporte = (id) => buscarPorId(reportes, 'id_reporte', id);
 export const obtenerAsignaciones = () => responder(asignaciones);
 export const obtenerAsignacion = (id) => buscarPorId(asignaciones, 'id_asignacion', id);
+export const obtenerEvidencias = (idReporte) =>
+  responder(idReporte === undefined ? evidencias : evidencias.filter((e) => e.id_reporte === Number(idReporte)));
 
 /* Mantenimiento */
 export const obtenerMantenimientos = () => responder(mantenimientos);
@@ -440,7 +521,7 @@ export const marcarNotificacionesLeidas = (idUsuario) => {
 };
 
 /* --------------------------------------------------------------------------
-   Alta de empleados con master key (simula los POST protegidos del backend)
+   Alta de empleados (simula los POST del backend; el acceso lo da el rol de la sesión)
    -------------------------------------------------------------------------- */
 const sha256 = async (texto) => {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
@@ -458,19 +539,12 @@ const insertar = (nombreTabla, tabla, campoId, fila) => {
 
 const sinHash = ({ contrasena_hash: _oculta, ...publico }) => publico;
 
-/** Simula la validación del servidor: true si la clave es la master key. */
-export const validarMasterKey = async (clave) => {
-  const valida = (await sha256(clave)) === HASH_MASTER_KEY;
-  return responder(valida);
-};
 
 /**
- * Registra un empleado: crea el usuario, su rol en Usuario_Roles y, si es técnico,
- * su registro en Tecnicos. Lanza un Error con mensaje si algo no es válido.
+ * Registra un empleado: crea su cuenta en Usuarios (con su rol) y, si es técnico,
+ * su registro en tecnico. Lanza un Error con mensaje si algo no es válido.
  */
-export const registrarEmpleado = async (empleado, masterKey) => {
-  if (!(await validarMasterKey(masterKey))) throw new Error('La master key no es válida.');
-
+export const registrarEmpleado = async (empleado) => {
   const correo = empleado.correo.trim().toLowerCase();
   if (usuarios.some((u) => u.correo.toLowerCase() === correo)) {
     throw new Error(`Ya existe una cuenta con el correo ${correo}.`);
@@ -481,7 +555,9 @@ export const registrarEmpleado = async (empleado, masterKey) => {
   const ahora = haceMinutos(0);
   const usuario = {
     id_usuario: siguienteId(usuarios, 'id_usuario'),
-    nombre_usuario: empleado.nombre_usuario.trim(),
+    nombre: empleado.nombre.trim(),
+    apellido_paterno: empleado.apellido_paterno.trim(),
+    apellido_materno: empleado.apellido_materno?.trim() || null,
     correo,
     contrasena_hash: await sha256(empleado.contrasena),
     telefono: empleado.telefono.trim() || null,
@@ -489,23 +565,16 @@ export const registrarEmpleado = async (empleado, masterKey) => {
     estado: 'activo',
   };
   insertar('usuarios', usuarios, 'id_usuario', usuario);
-  insertar('usuarioRoles', usuarioRoles, 'id_usuario_rol', {
-    id_usuario_rol: siguienteId(usuarioRoles, 'id_usuario_rol'),
-    id_usuario: usuario.id_usuario,
-    id_rol: rol.id_rol,
-    fecha_asignacion: ahora,
-  });
+  asignarRolUnico(usuario.id_usuario, rol.id_rol);
 
-  if (rol.nombre_rol === 'Técnico') {
-    const [nombre, ...apellidos] = empleado.nombre_completo.trim().split(/\s+/);
+  if (rol.nombre_rol === 'tecnico') {
+    if (!especialidades.some((e) => e.id_especialidad === Number(empleado.id_especialidad))) {
+      throw new Error('Selecciona la especialidad del técnico.');
+    }
     insertar('tecnicos', tecnicos, 'id_tecnico', {
       id_tecnico: siguienteId(tecnicos, 'id_tecnico'),
       id_usuario: usuario.id_usuario,
-      nombre,
-      apellidos: apellidos.join(' '),
-      telefono: usuario.telefono,
-      correo,
-      especialidad: empleado.especialidad || 'No aplica',
+      id_especialidad: Number(empleado.id_especialidad),
       fecha_contratacion: fecha(0),
       disponibilidad: empleado.disponibilidad,
     });
@@ -536,6 +605,12 @@ const catalogos = {
   ],
   disponibilidades: ['Disponible', 'En servicio', 'Fuera de turno'],
   estados_usuario: ['activo', 'inactivo'],
+  tipos_vivienda: ['Casa', 'Departamento'],
+  /* Reportes: nivel_prioridad y estado. La gravedad que elige quien reporta es Baja, Media o Alta;
+     Crítica la asigna el personal. */
+  prioridades: ['Crítica', 'Alta', 'Media', 'Baja'],
+  gravedades: ['Baja', 'Media', 'Alta'],
+  estados_reporte: ['Sin asignar', 'Diagnóstico', 'Programado', 'En proceso', 'Cerrado'],
 };
 
 export const obtenerCatalogos = () => responder(catalogos);
@@ -547,6 +622,13 @@ const validarDeposito = (datos, idActual = null) => {
   if (!colonias.some((c) => c.id_colonia === Number(datos.id_colonia))) {
     throw new Error('La colonia seleccionada no existe.');
   }
+  /* (id_red, id_colonia) es la llave foránea compuesta hacia red_colonia. */
+  if (!coloniaRedes.some((cr) => cr.id_red === Number(datos.id_red) && cr.id_colonia === Number(datos.id_colonia))) {
+    throw new Error('La red seleccionada no abastece a esa colonia.');
+  }
+  if (!modelosSensor.some((m) => m.id_modelo === Number(datos.id_modelo))) {
+    throw new Error('El modelo de sensor seleccionado no existe.');
+  }
   if (Number(datos.nivel_actual_litros) > Number(datos.capacidad_litros)) {
     throw new Error('El nivel actual no puede ser mayor que la capacidad.');
   }
@@ -556,15 +638,14 @@ const validarDeposito = (datos, idActual = null) => {
   }
 };
 
-const guardarSensorNivel = (deposito, marca, modelo) => {
+/** Sensor de nivel del depósito (tabla sensor: id_deposito, id_modelo, fecha_instalacion, ultima_conexion, estado). */
+const guardarSensorNivel = (deposito, idModelo) => {
   const idSensor = deposito.id_deposito * 2 - 1;
-  const actual = sensores.find((s) => s.id_sensor === idSensor);
+  const actual = sensores.find((x) => x.id_sensor === idSensor);
   insertar('sensores', sensores, 'id_sensor', {
     id_sensor: idSensor,
     id_deposito: deposito.id_deposito,
-    tipo_sensor: 'Nivel ultrasónico',
-    marca: marca.trim(),
-    modelo: modelo.trim(),
+    id_modelo: Number(idModelo),
     fecha_instalacion: actual?.fecha_instalacion ?? deposito.fecha_instalacion,
     ultima_conexion: actual?.ultima_conexion ?? haceMinutos(0),
     estado: actual?.estado ?? 'en línea',
@@ -573,6 +654,7 @@ const guardarSensorNivel = (deposito, marca, modelo) => {
 
 const filaDeposito = (id, datos) => ({
   id_deposito: id,
+  id_red: Number(datos.id_red),
   id_colonia: Number(datos.id_colonia),
   nombre_deposito: datos.nombre_deposito.trim(),
   capacidad_litros: Number(datos.capacidad_litros),
@@ -586,7 +668,7 @@ const filaDeposito = (id, datos) => ({
 export const crearDeposito = async (datos) => {
   validarDeposito(datos);
   const deposito = insertar('depositos', depositos, 'id_deposito', filaDeposito(siguienteId(depositos, 'id_deposito'), datos));
-  guardarSensorNivel(deposito, datos.marca_sensor, datos.modelo_sensor);
+  guardarSensorNivel(deposito, datos.id_modelo);
   return responder(deposito);
 };
 
@@ -595,43 +677,43 @@ export const actualizarDeposito = async (id, datos) => {
   if (!depositos.some((d) => d.id_deposito === idDeposito)) throw new Error('El depósito no existe.');
   validarDeposito(datos, idDeposito);
   const deposito = insertar('depositos', depositos, 'id_deposito', filaDeposito(idDeposito, datos));
-  guardarSensorNivel(deposito, datos.marca_sensor, datos.modelo_sensor);
+  guardarSensorNivel(deposito, datos.id_modelo);
   return responder(deposito);
 };
 
 /* --------------------------------------------------------------------------
-   Técnicos: alta (con master key) y edición
+   Técnicos: alta y edición
    -------------------------------------------------------------------------- */
-const filaTecnico = (id, idUsuario, datos, fechaContratacion) => ({
-  id_tecnico: id,
-  id_usuario: idUsuario,
-  nombre: datos.nombre.trim(),
-  apellidos: datos.apellidos.trim(),
-  telefono: datos.telefono.trim() || null,
-  correo: datos.correo.trim().toLowerCase(),
-  especialidad: datos.especialidad,
-  fecha_contratacion: datos.fecha_contratacion || fechaContratacion,
-  disponibilidad: datos.disponibilidad,
-});
+const filaTecnico = (id, idUsuario, datos, fechaContratacion) => {
+  if (!especialidades.some((e) => e.id_especialidad === Number(datos.id_especialidad))) {
+    throw new Error('La especialidad seleccionada no existe.');
+  }
+  return {
+    id_tecnico: id,
+    id_usuario: idUsuario,
+    id_especialidad: Number(datos.id_especialidad),
+    fecha_contratacion: datos.fecha_contratacion || fechaContratacion,
+    disponibilidad: datos.disponibilidad,
+  };
+};
 
-export const crearTecnico = async (datos, masterKey) => {
-  if (!(await validarMasterKey(masterKey))) throw new Error('La master key no es válida.');
+export const crearTecnico = async (datos) => {
   const idUsuario = Number(datos.id_usuario);
   if (!usuarios.some((u) => u.id_usuario === idUsuario)) throw new Error('El usuario seleccionado no existe.');
   if (tecnicos.some((t) => t.id_usuario === idUsuario)) throw new Error('Ese usuario ya está registrado como técnico.');
   const tecnico = filaTecnico(siguienteId(tecnicos, 'id_tecnico'), idUsuario, datos, fecha(0));
-  return responder(insertar('tecnicos', tecnicos, 'id_tecnico', tecnico));
+  return responder(vistaTecnico(insertar('tecnicos', tecnicos, 'id_tecnico', tecnico)));
 };
 
 export const actualizarTecnico = async (id, datos) => {
   const actual = tecnicos.find((t) => t.id_tecnico === Number(id));
   if (!actual) throw new Error('El técnico no existe.');
   const tecnico = filaTecnico(actual.id_tecnico, actual.id_usuario, datos, actual.fecha_contratacion);
-  return responder(insertar('tecnicos', tecnicos, 'id_tecnico', tecnico));
+  return responder(vistaTecnico(insertar('tecnicos', tecnicos, 'id_tecnico', tecnico)));
 };
 
 /* --------------------------------------------------------------------------
-   Usuarios: alta (con master key) y edición
+   Usuarios: alta y edición
    -------------------------------------------------------------------------- */
 const validarUsuario = (datos, idActual = null) => {
   const correo = datos.correo.trim().toLowerCase();
@@ -658,15 +740,20 @@ const asignarRolUnico = (idUsuario, idRol) => {
   guardarCambios();
 };
 
-export const crearUsuario = async (datos, masterKey) => {
-  if (!(await validarMasterKey(masterKey))) throw new Error('La master key no es válida.');
+const datosPersona = (datos) => ({
+  nombre: datos.nombre.trim(),
+  apellido_paterno: datos.apellido_paterno.trim(),
+  apellido_materno: datos.apellido_materno?.trim() || null,
+  correo: datos.correo.trim().toLowerCase(),
+  telefono: datos.telefono?.trim() || null,
+});
+
+export const crearUsuario = async (datos) => {
   validarUsuario(datos);
   const usuario = insertar('usuarios', usuarios, 'id_usuario', {
     id_usuario: siguienteId(usuarios, 'id_usuario'),
-    nombre_usuario: datos.nombre_usuario.trim(),
-    correo: datos.correo.trim().toLowerCase(),
+    ...datosPersona(datos),
     contrasena_hash: await sha256(datos.contrasena),
-    telefono: datos.telefono.trim() || null,
     fecha_registro: haceMinutos(0),
     estado: datos.estado,
   });
@@ -680,10 +767,8 @@ export const actualizarUsuario = async (id, datos) => {
   validarUsuario(datos, actual.id_usuario);
   const usuario = insertar('usuarios', usuarios, 'id_usuario', {
     ...actual,
-    nombre_usuario: datos.nombre_usuario.trim(),
-    correo: datos.correo.trim().toLowerCase(),
+    ...datosPersona(datos),
     contrasena_hash: datos.contrasena ? await sha256(datos.contrasena) : actual.contrasena_hash,
-    telefono: datos.telefono.trim() || null,
     estado: datos.estado,
   });
   asignarRolUnico(usuario.id_usuario, Number(datos.id_rol));
@@ -695,4 +780,155 @@ export const cambiarEstadoUsuario = async (id, estado) => {
   const actual = usuarios.find((u) => u.id_usuario === Number(id));
   if (!actual) throw new Error('El usuario no existe.');
   return responder(sinHash(insertar('usuarios', usuarios, 'id_usuario', { ...actual, estado })));
+};
+
+/* --------------------------------------------------------------------------
+   Reportes: alta, edición, estado, evidencias y asignación de técnico
+   -------------------------------------------------------------------------- */
+const MAX_EVIDENCIAS = 3;
+
+const validarReporte = (datos) => {
+  if (!viviendas.some((v) => v.id_vivienda === Number(datos.id_vivienda))) throw new Error('La vivienda seleccionada no existe.');
+  if (!categoriasProblemas.some((c) => c.id_categoria === Number(datos.id_categoria))) {
+    throw new Error('La categoría seleccionada no existe.');
+  }
+  if (datos.id_tuberia && !tuberias.some((t) => t.id_tuberia === Number(datos.id_tuberia))) {
+    throw new Error('La tubería seleccionada no existe.');
+  }
+  if (!catalogos.prioridades.includes(datos.nivel_prioridad)) throw new Error('La prioridad no es válida.');
+};
+
+/** Guarda las fotos nuevas de un reporte sin pasar del máximo permitido. */
+const guardarEvidencias = (idReporte, fotos = []) => {
+  const actuales = evidencias.filter((e) => e.id_reporte === idReporte).length;
+  if (actuales + fotos.length > MAX_EVIDENCIAS) throw new Error(`Cada reporte admite hasta ${MAX_EVIDENCIAS} fotografías.`);
+  fotos.forEach((foto) => {
+    insertar('evidencias', evidencias, 'id_evidencia', {
+      id_evidencia: siguienteId(evidencias, 'id_evidencia'),
+      id_reporte: idReporte,
+      url_fotografia: foto.url_fotografia,
+      descripcion: foto.descripcion?.trim() || null,
+      fecha_carga: haceMinutos(0),
+    });
+  });
+};
+
+/** Crea un reporte con estado "Sin asignar" y la fecha y hora actuales. */
+export const crearReporte = async (datos, fotos = []) => {
+  validarReporte(datos);
+  const ahora = haceMinutos(0);
+  const reporte = insertar('reportes', reportes, 'id_reporte', {
+    id_reporte: siguienteId(reportes, 'id_reporte'),
+    id_vivienda: Number(datos.id_vivienda),
+    id_categoria: Number(datos.id_categoria),
+    id_tuberia: datos.id_tuberia ? Number(datos.id_tuberia) : null,
+    titulo: datos.titulo.trim(),
+    descripcion: datos.descripcion.trim(),
+    fecha_reporte: ahora.slice(0, 10),
+    hora_reporte: ahora.slice(11),
+    ubicacion: datos.ubicacion.trim(),
+    nivel_prioridad: datos.nivel_prioridad,
+    estado: 'Sin asignar',
+  });
+  guardarEvidencias(reporte.id_reporte, fotos);
+  return responder(reporte);
+};
+
+/** Edita los datos capturados; conserva fecha, hora, estado y tubería. */
+export const actualizarReporte = async (id, datos, fotos = []) => {
+  const actual = reportes.find((r) => r.id_reporte === Number(id));
+  if (!actual) throw new Error('El reporte no existe.');
+  validarReporte({ ...actual, ...datos });
+  const reporte = insertar('reportes', reportes, 'id_reporte', {
+    ...actual,
+    id_vivienda: Number(datos.id_vivienda),
+    id_categoria: Number(datos.id_categoria),
+    titulo: datos.titulo.trim(),
+    descripcion: datos.descripcion.trim(),
+    ubicacion: datos.ubicacion.trim(),
+    nivel_prioridad: datos.nivel_prioridad,
+  });
+  guardarEvidencias(reporte.id_reporte, fotos);
+  return responder(reporte);
+};
+
+/** Cambia el estado y la prioridad de un reporte (seguimiento desde el detalle). */
+export const actualizarAtencionReporte = async (id, { estado, nivel_prioridad }) => {
+  const actual = reportes.find((r) => r.id_reporte === Number(id));
+  if (!actual) throw new Error('El reporte no existe.');
+  if (!catalogos.estados_reporte.includes(estado)) throw new Error('El estado no es válido.');
+  if (!catalogos.prioridades.includes(nivel_prioridad)) throw new Error('La prioridad no es válida.');
+  return responder(insertar('reportes', reportes, 'id_reporte', { ...actual, estado, nivel_prioridad }));
+};
+
+/** Asigna un técnico (tabla asignacion_tecnico) y pasa el reporte a "Programado". */
+export const crearAsignacion = async (idReporte, { id_tecnico, observaciones }) => {
+  const reporte = reportes.find((r) => r.id_reporte === Number(idReporte));
+  if (!reporte) throw new Error('El reporte no existe.');
+  if (reporte.estado === 'Cerrado') throw new Error('No se puede asignar un técnico a un reporte cerrado.');
+  if (!tecnicos.some((t) => t.id_tecnico === Number(id_tecnico))) throw new Error('El técnico seleccionado no existe.');
+  if (asignaciones.some((a) => a.id_reporte === reporte.id_reporte && a.id_tecnico === Number(id_tecnico) && a.estado !== 'Concluida')) {
+    throw new Error('Ese técnico ya tiene este reporte asignado.');
+  }
+  const asignacion = insertar('asignaciones', asignaciones, 'id_asignacion', {
+    id_asignacion: siguienteId(asignaciones, 'id_asignacion'),
+    id_reporte: reporte.id_reporte,
+    id_tecnico: Number(id_tecnico),
+    fecha_asignacion: haceMinutos(0),
+    fecha_inicio: null,
+    fecha_termino: null,
+    observaciones: observaciones?.trim() || null,
+    estado: 'Programada',
+    resultado_atencion: null,
+  });
+  if (reporte.estado === 'Sin asignar') insertar('reportes', reportes, 'id_reporte', { ...reporte, estado: 'Programado' });
+  return responder(asignacion);
+};
+
+/* --------------------------------------------------------------------------
+   Viviendas: alta y edición (tabla vivienda)
+   -------------------------------------------------------------------------- */
+const normal = (v) => String(v ?? '').trim().toLowerCase();
+
+const validarVivienda = (datos, idActual = null) => {
+  if (!colonias.some((c) => c.id_colonia === Number(datos.id_colonia))) throw new Error('La colonia seleccionada no existe.');
+  if (datos.id_ciudadano && !ciudadanos.some((c) => c.id_ciudadano === Number(datos.id_ciudadano))) {
+    throw new Error('El ciudadano seleccionado no existe.');
+  }
+  if (!catalogos.tipos_vivienda.includes(datos.tipo_vivienda)) throw new Error('El tipo de vivienda no es válido.');
+  const n = Number(datos.numero_habitantes);
+  if (!Number.isInteger(n) || n < 1) throw new Error('El número de habitantes debe ser un entero mayor o igual a 1.');
+  const repetida = viviendas.some(
+    (v) =>
+      v.id_vivienda !== idActual &&
+      v.id_colonia === Number(datos.id_colonia) &&
+      normal(v.calle) === normal(datos.calle) &&
+      normal(v.numero_exterior) === normal(datos.numero_exterior) &&
+      normal(v.numero_interior) === normal(datos.numero_interior),
+  );
+  if (repetida) throw new Error('Ya existe una vivienda registrada con esa dirección en la colonia.');
+};
+
+const filaVivienda = (id, datos) => ({
+  id_vivienda: id,
+  id_colonia: Number(datos.id_colonia),
+  id_ciudadano: datos.id_ciudadano ? Number(datos.id_ciudadano) : null,
+  calle: datos.calle.trim(),
+  numero_exterior: datos.numero_exterior.trim(),
+  numero_interior: datos.numero_interior?.trim() || null,
+  referencia: datos.referencia?.trim() || null,
+  numero_habitantes: Number(datos.numero_habitantes),
+  tipo_vivienda: datos.tipo_vivienda,
+});
+
+export const crearVivienda = async (datos) => {
+  validarVivienda(datos);
+  return responder(insertar('viviendas', viviendas, 'id_vivienda', filaVivienda(siguienteId(viviendas, 'id_vivienda'), datos)));
+};
+
+export const actualizarVivienda = async (id, datos) => {
+  const idVivienda = Number(id);
+  if (!viviendas.some((v) => v.id_vivienda === idVivienda)) throw new Error('La vivienda no existe.');
+  validarVivienda(datos, idVivienda);
+  return responder(insertar('viviendas', viviendas, 'id_vivienda', filaVivienda(idVivienda, datos)));
 };
