@@ -1,3 +1,4 @@
+import './main.js';
 import { avatarVariante, disponibilidadTecnico, iniciales, iniciarPanel, llenarSelect, rendimientoTecnico } from './app.js';
 import { obtenerAsignaciones, obtenerCatalogos, obtenerTecnicos } from './datos.js';
 import { escapar, normalizar } from './utils.js';
