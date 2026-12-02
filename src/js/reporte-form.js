@@ -82,6 +82,52 @@ const nombreCiudadano = (v) => {
   return c ? `${c.nombre} ${c.apellido_paterno}` : 'Sin ciudadano registrado';
 };
 
+/* Enlace "Registrar vivienda": abre el formulario de vivienda y, al guardar, regresa aquí con ella elegida.
+   Lo capturado se guarda como borrador en la pestaña (sessionStorage) para no perderlo. */
+const CLAVE_BORRADOR = 'aguaalerta:borrador-reporte';
+const enlaceVivienda = form.querySelector('[data-registrar-vivienda]');
+let idReporteActual = null;
+
+const actualizarEnlaceVivienda = () => {
+  const q = new URLSearchParams({ volver: 'reporte' });
+  if (campos.id_colonia.value) q.set('colonia', campos.id_colonia.value);
+  if (idReporteActual) q.set('reporte', idReporteActual);
+  enlaceVivienda.href = `/vivienda-form.html?${q}`;
+};
+
+const guardarBorrador = () => {
+  const borrador = {
+    reporte: idReporteActual,
+    id_categoria: campos.id_categoria.value,
+    nivel_prioridad: gravedadElegida(),
+    id_colonia: campos.id_colonia.value,
+    calle: campos.calle.value,
+    numero: campos.numero.value,
+    descripcion: campos.descripcion.value,
+    fotos: fotosNuevas,
+  };
+  try {
+    window.sessionStorage.setItem(CLAVE_BORRADOR, JSON.stringify(borrador));
+  } catch {
+    /* Sin almacenamiento (o fotos muy pesadas): se guarda sin fotografías. */
+    try {
+      window.sessionStorage.setItem(CLAVE_BORRADOR, JSON.stringify({ ...borrador, fotos: [] }));
+    } catch {
+      /* Sin almacenamiento disponible: el borrador no se conserva. */
+    }
+  }
+};
+
+const leerBorrador = () => {
+  try {
+    const borrador = JSON.parse(window.sessionStorage.getItem(CLAVE_BORRADOR));
+    window.sessionStorage.removeItem(CLAVE_BORRADOR);
+    return borrador && (borrador.reporte ?? null) === idReporteActual ? borrador : null;
+  } catch {
+    return null;
+  }
+};
+
 const llenarViviendas = () => {
   const idColonia = Number(campos.id_colonia.value);
   const opciones = viviendas
@@ -89,22 +135,27 @@ const llenarViviendas = () => {
     .map((v) => ({ texto: `${direccionVivienda(v)} · ${nombreCiudadano(v)}`, valor: v.id_vivienda }));
   llenarSelect(campos.id_vivienda, opciones, idColonia ? 'Seleccionar vivienda' : 'Primero elige la colonia');
   campos.id_vivienda.disabled = !idColonia;
+  actualizarEnlaceVivienda();
   mostrarVivienda();
 };
 
 const mostrarVivienda = () => {
   const hint = form.querySelector('[data-hint-id_vivienda]');
   const vivienda = viviendas.find((v) => v.id_vivienda === Number(campos.id_vivienda.value));
+  const idColonia = Number(campos.id_colonia.value);
+  const sinViviendas = idColonia && !viviendas.some((v) => v.id_colonia === idColonia);
   hint.textContent = vivienda
     ? `Reporta: ${nombreCiudadano(vivienda)} · ${vivienda.tipo_vivienda}, ${vivienda.numero_habitantes} habitantes`
-    : 'La vivienda desde la que se levanta el reporte; de ella salen el ciudadano y la colonia.';
+    : sinViviendas
+      ? 'Esta colonia todavía no tiene viviendas registradas. Regístrala para continuar.'
+      : 'La vivienda desde la que se levanta el reporte; de ella salen el ciudadano y la colonia.';
 };
 
-/* "Calle y número" y "Referencias visuales" se guardan juntos en reporte.ubicacion: "Av. Reforma 184 (Frente al parque)". */
-const unirUbicacion = (calle, referencias) => (referencias ? `${calle} (${referencias})` : calle);
+/* "Calle" y "Número" se guardan juntos en la columna reporte.ubicacion: "Av. Reforma 184". */
+const unirUbicacion = (calle, numero) => `${calle} ${numero}`.trim();
 const separarUbicacion = (ubicacion) => {
-  const partes = /^(.*?) \(([^)]*)\)$/.exec(ubicacion ?? '');
-  return partes ? { calle: partes[1], referencias: partes[2] } : { calle: ubicacion ?? '', referencias: '' };
+  const partes = /^(.*\S)\s+(\S+)$/.exec((ubicacion ?? '').trim());
+  return partes ? { calle: partes[1], numero: partes[2] } : { calle: ubicacion ?? '', numero: '' };
 };
 
 /* --------------------------------------------------------------------------
@@ -113,7 +164,7 @@ const separarUbicacion = (ubicacion) => {
 const actualizarPasos = () => {
   const completos = [
     Boolean(campos.id_categoria.value && gravedadElegida()),
-    Boolean(campos.id_colonia.value && campos.ubicacion.value.trim() && campos.id_vivienda.value),
+    Boolean(campos.id_colonia.value && campos.calle.value.trim() && campos.numero.value.trim() && campos.id_vivienda.value),
     campos.descripcion.value.trim().length >= 10,
   ];
   completos.forEach((listo, i) => {
@@ -225,9 +276,9 @@ const initFotos = () => {
 const reglas = {
   id_categoria: (v) => (!v ? 'Selecciona la categoría del problema.' : ''),
   id_colonia: (v) => (!v ? 'Selecciona la colonia.' : ''),
-  ubicacion: (v) => (!v ? 'Escribe la calle y el número.' : v.length > 200 ? 'Máximo 200 caracteres.' : ''),
+  calle: (v) => (!v ? 'Escribe la calle.' : v.length > 200 ? 'Máximo 200 caracteres.' : ''),
+  numero: (v) => (!v ? 'Escribe el número.' : v.length > 20 ? 'Máximo 20 caracteres.' : ''),
   id_vivienda: (v) => (!v ? 'Selecciona la vivienda desde la que se reporta.' : ''),
-  referencias: (v) => (v.length > 50 ? 'Máximo 50 caracteres.' : ''),
   descripcion: (v) =>
     !v ? 'Describe lo que observas.' : v.length < 10 ? 'Agrega un poco más de detalle (mínimo 10 caracteres).' : '',
 };
@@ -250,13 +301,13 @@ const modoEdicion = (reporte) => {
 
 const cargarValores = (reporte) => {
   const vivienda = viviendas.find((v) => v.id_vivienda === reporte.id_vivienda);
-  const { calle, referencias } = separarUbicacion(reporte.ubicacion);
+  const { calle, numero } = separarUbicacion(reporte.ubicacion);
   campos.id_categoria.value = reporte.id_categoria;
   campos.id_colonia.value = vivienda?.id_colonia ?? '';
   llenarViviendas();
   campos.id_vivienda.value = reporte.id_vivienda;
-  campos.ubicacion.value = calle;
-  campos.referencias.value = referencias;
+  campos.calle.value = calle;
+  campos.numero.value = numero;
   campos.descripcion.value = reporte.descripcion;
   const radio = form.querySelector(`input[name="nivel_prioridad"][value="${reporte.nivel_prioridad}"]`);
   if (radio) radio.checked = true;
@@ -298,19 +349,44 @@ const iniciar = async () => {
   renderGravedades(reporte ? ['Baja', 'Media', 'Alta', 'Crítica'] : ['Baja', 'Media', 'Alta']);
   llenarViviendas();
 
+  idReporteActual = reporte?.id_reporte ?? null;
   if (reporte) {
     modoEdicion(reporte);
     cargarValores(reporte);
   }
+
+  /* Regreso desde "Registrar vivienda": se recupera el borrador y se elige la vivienda nueva. */
+  const idViviendaNueva = Number(new URLSearchParams(window.location.search).get('vivienda'));
+  const viviendaNueva = viviendas.find((v) => v.id_vivienda === idViviendaNueva);
+  if (viviendaNueva) {
+    const borrador = leerBorrador();
+    if (borrador) {
+      campos.id_categoria.value = borrador.id_categoria;
+      form.querySelector(`input[name="nivel_prioridad"][value="${borrador.nivel_prioridad}"]`)?.click();
+      campos.descripcion.value = borrador.descripcion;
+      fotosNuevas.push(...(borrador.fotos ?? []).slice(0, Math.max(0, MAX_FOTOS - evidenciasActuales.length)));
+    }
+    campos.id_colonia.value = viviendaNueva.id_colonia;
+    llenarViviendas();
+    campos.id_vivienda.value = viviendaNueva.id_vivienda;
+    mostrarVivienda();
+    const mismaColonia = borrador && Number(borrador.id_colonia) === viviendaNueva.id_colonia;
+    campos.calle.value = mismaColonia && borrador.calle ? borrador.calle : viviendaNueva.calle;
+    campos.numero.value = mismaColonia && borrador.numero ? borrador.numero : viviendaNueva.numero_exterior;
+  }
+  actualizarEnlaceVivienda();
+  enlaceVivienda.addEventListener('click', guardarBorrador);
 
   /* Al elegir la vivienda se propone su dirección como calle y número. */
   campos.id_colonia.addEventListener('change', llenarViviendas);
   campos.id_vivienda.addEventListener('change', () => {
     mostrarVivienda();
     const vivienda = viviendas.find((v) => v.id_vivienda === Number(campos.id_vivienda.value));
-    if (vivienda && !campos.ubicacion.value.trim()) {
-      campos.ubicacion.value = direccionVivienda(vivienda);
-      setErrorCampo(campos.ubicacion, '');
+    if (vivienda && !campos.calle.value.trim() && !campos.numero.value.trim()) {
+      campos.calle.value = vivienda.calle;
+      campos.numero.value = vivienda.numero_exterior;
+      setErrorCampo(campos.calle, '');
+      setErrorCampo(campos.numero, '');
     }
   });
   gravedades.addEventListener('change', () => {
@@ -335,16 +411,16 @@ const iniciar = async () => {
       return;
     }
 
-    const calle = campos.ubicacion.value.trim();
+    const calle = campos.calle.value.trim();
     const categoria = activas.find((c) => c.id_categoria === Number(campos.id_categoria.value));
     const datos = {
       id_categoria: campos.id_categoria.value,
       id_vivienda: campos.id_vivienda.value,
       nivel_prioridad: gravedadElegida(),
       descripcion: campos.descripcion.value,
-      ubicacion: unirUbicacion(calle, campos.referencias.value.trim()),
+      ubicacion: unirUbicacion(calle, campos.numero.value.trim()),
       /* reporte.titulo es obligatorio; se arma con la categoría y la calle. */
-      titulo: reporte?.titulo ?? `${categoria.nombre_categoria} en ${calle}`.slice(0, 150),
+      titulo: reporte?.titulo ?? `${categoria.nombre_categoria} en ${unirUbicacion(calle, campos.numero.value.trim())}`.slice(0, 150),
     };
 
     try {
