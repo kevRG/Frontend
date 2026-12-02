@@ -1,4 +1,15 @@
-import { avatarVariante, formatoFecha, iniciales, iniciarPanel, llenarSelect, pillRol, rolesPorUsuario } from './app.js';
+import './main.js';
+import {
+  avatarVariante,
+  etiquetaRol,
+  formatoFecha,
+  iniciales,
+  iniciarPanel,
+  llenarSelect,
+  nombreCompleto,
+  pillRol,
+  rolesPorUsuario,
+} from './app.js';
 import { obtenerRoles, obtenerUsuarioRoles, obtenerUsuarios } from './datos.js';
 import { aFecha, escapar, normalizar } from './utils.js';
 
@@ -19,10 +30,10 @@ const tarjeta = (u) => {
   return `
     <article class="person-card">
       <div class="person-card__top">
-        <span class="avatar ${avatarVariante(u.id_usuario)}" aria-hidden="true">${escapar(iniciales(u.nombre_usuario))}</span>
-        <span class="pill pill--${pillRol(principal)}">${escapar(principal)}</span>
+        <span class="avatar ${avatarVariante(u.id_usuario)}" aria-hidden="true">${escapar(iniciales(nombreCompleto(u)))}</span>
+        <span class="pill pill--${pillRol(principal)}">${escapar(etiquetaRol(principal))}</span>
       </div>
-      <h2 class="person-card__name">${escapar(u.nombre_usuario)}</h2>
+      <h2 class="person-card__name">${escapar(nombreCompleto(u))}</h2>
       <p class="person-card__text">${escapar(u.correo)}</p>
       <div class="person-card__metrics">
         <div>
@@ -43,7 +54,7 @@ const renderLista = () => {
   const visibles = usuarios.filter((u) => {
     const roles = rolesDe.get(u.id_usuario) ?? [];
     return (
-      (!texto || normalizar(`${u.nombre_usuario} ${u.correo}`).includes(texto)) &&
+      (!texto || normalizar(`${nombreCompleto(u)} ${u.correo}`).includes(texto)) &&
       (!filtroRol.value || roles.some((r) => r.id_rol === Number(filtroRol.value))) &&
       (!filtroEstado.value || u.estado === filtroEstado.value)
     );
@@ -57,14 +68,14 @@ const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
   const [listaUsuarios, usuarioRoles, roles] = await Promise.all([obtenerUsuarios(), obtenerUsuarioRoles(), obtenerRoles()]);
-  usuarios = listaUsuarios.sort((a, b) => a.nombre_usuario.localeCompare(b.nombre_usuario, 'es'));
+  usuarios = listaUsuarios.sort((a, b) => nombreCompleto(a).localeCompare(nombreCompleto(b), 'es'));
   rolesDe = rolesPorUsuario(usuarioRoles, roles);
 
   const activos = usuarios.filter((u) => u.estado === 'activo').length;
   document.querySelector('[data-resumen-texto]').textContent =
     `Gestión de accesos, roles y estado de cuentas · ${activos} de ${usuarios.length} activas`;
 
-  llenarSelect(filtroRol, roles.map((r) => ({ texto: r.nombre_rol, valor: r.id_rol })), 'Todos los roles');
+  llenarSelect(filtroRol, roles.map((r) => ({ texto: etiquetaRol(r.nombre_rol), valor: r.id_rol })), 'Todos los roles');
   llenarSelect(
     filtroEstado,
     [
