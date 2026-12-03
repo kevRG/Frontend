@@ -1,6 +1,8 @@
 import './main.js';
 import { avatarVariante, disponibilidadTecnico, iniciales, iniciarPanel, llenarSelect, rendimientoTecnico } from './app.js';
 import { obtenerAsignaciones, obtenerCatalogos, obtenerTecnicos } from './datos.js';
+import { puedeEntrar } from './permisos.js';
+import { obtenerUsuario } from './sesion.js';
 import { escapar, normalizar } from './utils.js';
 
 const lista = document.querySelector('[data-lista]');
@@ -52,6 +54,9 @@ const renderLista = () => {
 
 const iniciar = async () => {
   if (!(await iniciarPanel())) return;
+
+  /* Solo administración registra personal. */
+  document.querySelector('[data-solo-gestion]').hidden = !puedeEntrar('tecnico-form', obtenerUsuario()?.role);
 
   const [listaTecnicos, listaAsignaciones, catalogos] = await Promise.all([
     obtenerTecnicos(),

@@ -14,6 +14,8 @@ import {
   setBreadcrumb,
 } from './app.js';
 import { obtenerAsignaciones, obtenerReportes, obtenerTecnico, obtenerUsuario } from './datos.js';
+import { puedeEntrar } from './permisos.js';
+import { obtenerUsuario as usuarioSesion } from './sesion.js';
 import { aFecha, escapar, icono } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
@@ -64,6 +66,8 @@ const filasAsignaciones = (asignaciones, reportePorId) => {
 };
 
 const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
+  /* El técnico ve la ficha, pero editarla y abrir la cuenta de usuario es solo de administración. */
+  const rol = usuarioSesion()?.role;
   const nombre = `${t.nombre} ${t.apellidos}`;
   const estado = disponibilidadTecnico(t, todas);
   const { total, concluidas, efectividad } = rendimientoTecnico(t.id_tecnico, todas);
@@ -84,9 +88,11 @@ const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
           </div>
         </div>
       </div>
-      <div class="page-header__actions">
-        <a class="button" href="/tecnico-form.html?id=${t.id_tecnico}">${icono('pencil', 'icon icon--sm')}<span>Editar técnico</span></a>
-      </div>
+      ${
+        puedeEntrar('tecnico-form', rol)
+          ? `<div class="page-header__actions"><a class="button" href="/tecnico-form.html?id=${t.id_tecnico}">${icono('pencil', 'icon icon--sm')}<span>Editar técnico</span></a></div>`
+          : ''
+      }
     </header>
 
     <section class="card card--spaced" aria-labelledby="rendimiento-titulo">
@@ -140,9 +146,9 @@ const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
           <div class="info-list__row"><dt class="info-list__term">Contratación</dt><dd class="info-list__value">${escapar(formatoFecha.format(aFecha(t.fecha_contratacion)))}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Disponibilidad</dt><dd class="info-list__value">${escapar(t.disponibilidad)}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Cuenta de usuario</dt><dd class="info-list__value">${
-            usuario
+            usuario && puedeEntrar('usuario-detalle', rol)
               ? `<a class="card__link" href="/usuario-detalle.html?id=${usuario.id_usuario}">${escapar(nombreCompleto(usuario))}</a>`
-              : '—'
+              : escapar(usuario ? nombreCompleto(usuario) : '—')
           }</dd></div>
         </dl>
       </section>
