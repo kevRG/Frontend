@@ -1,6 +1,8 @@
 import './main.js';
 import { formatoLitros, iniciarPanel, llenarSelect, nivelDeposito } from './app.js';
 import { obtenerCatalogos, obtenerColonias, obtenerDepositos, obtenerMediciones, obtenerSensores } from './datos.js';
+import { puedeEntrar } from './permisos.js';
+import { obtenerUsuario } from './sesion.js';
 import { aFecha, escapar, haceCuanto, icono, normalizar, porcentajeLlenado } from './utils.js';
 
 /* Una caída mayor a estos puntos porcentuales en 6 h se marca como descenso acelerado. */
@@ -146,6 +148,9 @@ const renderLista = () => {
    -------------------------------------------------------------------------- */
 const iniciar = async () => {
   if (!(await iniciarPanel())) return;
+
+  /* Solo administración registra depósitos. */
+  document.querySelector('[data-solo-gestion]').hidden = !puedeEntrar('deposito-form', obtenerUsuario()?.role);
 
   const [depositos, colonias, sensores, mediciones, catalogos] = await Promise.all([
     obtenerDepositos(),

@@ -19,6 +19,8 @@ import {
   obtenerSensores,
   obtenerUsuarios,
 } from './datos.js';
+import { puedeEntrar } from './permisos.js';
+import { obtenerUsuario } from './sesion.js';
 import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeLlenado } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
@@ -138,7 +140,11 @@ const render = ({ deposito: d, colonia, sensores, lecturas, abastecimientos, fue
       </div>
       <div class="page-header__actions">
         <span class="pill pill--${enLinea ? 'success' : 'danger'}">${enLinea ? 'Sensor en línea' : 'Sensor sin conexión'}</span>
-        <a class="button" href="/deposito-form.html?id=${d.id_deposito}">${icono('pencil', 'icon icon--sm')}<span>Editar depósito</span></a>
+        ${
+          puedeEntrar('deposito-form', obtenerUsuario()?.role)
+            ? `<a class="button" href="/deposito-form.html?id=${d.id_deposito}">${icono('pencil', 'icon icon--sm')}<span>Editar depósito</span></a>`
+            : ''
+        }
       </div>
     </header>
 
