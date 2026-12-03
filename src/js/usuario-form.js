@@ -8,12 +8,12 @@ import {
   limpiarAlEditar,
   mostrarNoEncontrado,
   nombreCompleto,
-  rolesPorUsuario,
   setBreadcrumb,
   TELEFONO,
   validarCampos,
 } from './app.js';
-import { actualizarUsuario, crearUsuario, obtenerRoles, obtenerUsuario, obtenerUsuarioRoles } from './datos.js';
+import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
+import { actualizarUsuario, crearUsuario, obtenerRoles, obtenerUsuario } from './usuarios-api.js';
 import { escapar } from './utils.js';
 
 const contenido = document.querySelector('[data-contenido]');
@@ -76,14 +76,12 @@ const modoEdicion = (usuario) => {
 };
 
 const iniciar = async () => {
-  const sesion = await iniciarPanel();
-  if (!sesion) return;
+  if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  const [roles, usuario, usuarioRoles] = await Promise.all([
+  const [roles, usuario] = await Promise.all([
     obtenerRoles(),
     id ? obtenerUsuario(id) : null,
-    id ? obtenerUsuarioRoles(id) : [],
   ]);
 
   if (new URLSearchParams(window.location.search).has('id') && !usuario) {
@@ -98,8 +96,7 @@ const iniciar = async () => {
   }
 
   const activos = roles.filter((r) => r.estado === 'activo');
-  const rolActual = usuario ? rolesPorUsuario(usuarioRoles, roles).get(usuario.id_usuario)?.[0]?.id_rol : null;
-  renderRoles(activos, rolActual);
+  renderRoles(activos, usuario?.id_rol);
   if (usuario) modoEdicion(usuario);
   limpiarAlEditar(form);
   guardar.disabled = false;
@@ -114,7 +111,7 @@ const iniciar = async () => {
     errorRol.textContent = rol ? '' : 'Selecciona el rol del usuario.';
     if (!rol && !invalido) invalido = contenedorRoles.querySelector('input');
 
-    if (usuario && usuario.id_usuario === sesion.id_usuario && !campos.estado.checked) {
+    if (usuario && usuario.id_usuario === usuarioDeSesion()?.id && !campos.estado.checked) {
       alerta.textContent = 'No puedes desactivar tu propia cuenta.';
       alerta.hidden = false;
       return;
