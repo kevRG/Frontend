@@ -21,6 +21,8 @@ export const normalizar = (texto) =>
 
 /** Convierte un DATETIME ('AAAA-MM-DD HH:MM:SS') o DATE ('AAAA-MM-DD') a Date local. */
 export const aFecha = (valor, hora = '00:00:00') => {
+  /* La API manda fechas ISO ("2026-12-03T10:15:00"); datos.js las manda con espacio. */
+  if (String(valor).includes('T')) return new Date(valor);
   const [dia, tiempo = hora] = String(valor).split(' ');
   return new Date(`${dia}T${tiempo}`);
 };
@@ -31,6 +33,10 @@ export const mismoDia = (a, b = new Date()) => a.toDateString() === b.toDateStri
 /** Porcentaje de llenado de un depósito. */
 export const porcentajeLlenado = (deposito) =>
   Math.round((deposito.nivel_actual_litros / deposito.capacidad_litros) * 100);
+
+/** Igual que porcentajeLlenado, pero con los campos de la API (capacidadLitros, nivelActualLitros). */
+export const porcentajeDeposito = (deposito) =>
+  deposito.capacidadLitros ? Math.round(((deposito.nivelActualLitros ?? 0) / deposito.capacidadLitros) * 100) : 0;
 
 /** Nivel por debajo del cual un depósito se considera crítico. */
 export const UMBRAL_CRITICO = 20;

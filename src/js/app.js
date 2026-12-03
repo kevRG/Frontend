@@ -16,6 +16,16 @@ import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeLlenado }
    Utilidades de vista compartidas
    -------------------------------------------------------------------------- */
 export const formatoLitros = new Intl.NumberFormat('en-US');
+
+/**
+ * Pide una lista a la API. Si la ruta todavía no existe (404, su controller sigue pendiente)
+ * regresa una lista vacía para que la página cargue con lo demás.
+ */
+export const listaOpcional = (peticion) =>
+  peticion.catch((error) => {
+    if (error.status === 404) return [];
+    throw error;
+  });
 export const formatoFecha = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 export const formatoFechaHora = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
