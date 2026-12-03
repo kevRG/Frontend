@@ -8,28 +8,28 @@ import {
   iniciarPanel,
   leerIdDeUrl,
   mostrarNoEncontrado,
-  nombreCompleto,
   pillRol,
   setBreadcrumb,
 } from './app.js';
 import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
 import { cambiarEstadoUsuario, obtenerEspecialidad, obtenerRoles, obtenerUsuario } from './usuarios-api.js';
-import { aFecha, escapar, icono } from './utils.js';
+import { escapar, icono } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
 
 /* Las viviendas y la actividad se agregan cuando la API tenga esas rutas. */
 const armarActividad = (usuario) => [
-  { fecha: usuario.fecha_registro, tipo: 'Registro', detalle: 'Se creó la cuenta en el sistema' },
+  { fecha: usuario.fechaRegistro, tipo: 'Registro', detalle: 'Se creó la cuenta en el sistema' },
 ];
 
 const render = ({ usuario: u, roles, especialidad, actividad, esPropio }) => {
   const activo = u.estado === 'activo';
+  const id = Number(u.idUsuario);
   const filas = actividad
     .map(
       (e) => `
       <tr>
-        <td class="data-table__td">${escapar(formatoFechaHora.format(aFecha(e.fecha)))}</td>
+        <td class="data-table__td">${escapar(formatoFechaHora.format(new Date(e.fecha)))}</td>
         <td class="data-table__td"><b>${escapar(e.tipo)}</b></td>
         <td class="data-table__td">${escapar(e.detalle)}</td>
       </tr>`,
@@ -39,12 +39,12 @@ const render = ({ usuario: u, roles, especialidad, actividad, esPropio }) => {
   contenedor.innerHTML = `
     <header class="page-header">
       <div class="detail-header">
-        <span class="avatar avatar--xl ${avatarVariante(u.id_usuario)}" aria-hidden="true">${escapar(iniciales(nombreCompleto(u)))}</span>
+        <span class="avatar avatar--xl ${avatarVariante(id)}" aria-hidden="true">${escapar(iniciales(u.nombreCompleto))}</span>
         <div>
-          <p class="eyebrow">Cuenta · USR-${String(u.id_usuario).padStart(3, '0')}</p>
-          <h1 class="page-header__title">${escapar(nombreCompleto(u))}</h1>
+          <p class="eyebrow">Cuenta · USR-${String(id).padStart(3, '0')}</p>
+          <h1 class="page-header__title">${escapar(u.nombreCompleto)}</h1>
           <div class="detail-header__badges">
-            ${roles.map((r) => `<span class="pill pill--${pillRol(r.nombre_rol)}">${escapar(etiquetaRol(r.nombre_rol))}</span>`).join('')}
+            ${roles.map((r) => `<span class="pill pill--${pillRol(r.nombreRol)}">${escapar(etiquetaRol(r.nombreRol))}</span>`).join('')}
             <span class="pill pill--${activo ? 'success' : 'neutral'}">${activo ? 'Activa' : 'Inactiva'}</span>
           </div>
         </div>
@@ -53,7 +53,7 @@ const render = ({ usuario: u, roles, especialidad, actividad, esPropio }) => {
         <button class="button button--secondary" type="button" data-cambiar-estado ${esPropio ? 'disabled title="No puedes desactivar tu propia cuenta"' : ''}>
           ${activo ? 'Desactivar' : 'Activar'}
         </button>
-        <a class="button" href="/usuario-form.html?id=${u.id_usuario}">${icono('pencil', 'icon icon--sm')}<span>Editar usuario</span></a>
+        <a class="button" href="/usuario-form.html?id=${id}">${icono('pencil', 'icon icon--sm')}<span>Editar usuario</span></a>
       </div>
     </header>
 
@@ -89,7 +89,7 @@ const render = ({ usuario: u, roles, especialidad, actividad, esPropio }) => {
         <dl class="info-list">
           <div class="info-list__row"><dt class="info-list__term">Correo</dt><dd class="info-list__value">${escapar(u.correo)}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Teléfono</dt><dd class="info-list__value">${escapar(u.telefono ?? '—')}</dd></div>
-          <div class="info-list__row"><dt class="info-list__term">Registro</dt><dd class="info-list__value">${escapar(formatoFecha.format(aFecha(u.fecha_registro)))}</dd></div>
+          <div class="info-list__row"><dt class="info-list__term">Registro</dt><dd class="info-list__value">${escapar(formatoFecha.format(new Date(u.fechaRegistro)))}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Estado</dt><dd class="info-list__value">${activo ? 'Activa' : 'Inactiva'}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Ficha técnica</dt><dd class="info-list__value">${escapar(especialidad ?? 'No aplica')}</dd></div>
         </dl>
@@ -101,26 +101,26 @@ const cargar = async (id, idSesion) => {
   const usuario = await obtenerUsuario(id);
   if (!usuario) return false;
 
-  const [roles, especialidad] = await Promise.all([obtenerRoles(), obtenerEspecialidad(usuario.id_usuario)]);
+  const [roles, especialidad] = await Promise.all([obtenerRoles(), obtenerEspecialidad(usuario.idUsuario)]);
 
-  setBreadcrumb(nombreCompleto(usuario));
-  document.title = `${nombreCompleto(usuario)} · AguaAlerta`;
+  setBreadcrumb(usuario.nombreCompleto);
+  document.title = `${usuario.nombreCompleto} · AguaAlerta`;
   render({
     usuario,
-    roles: roles.filter((r) => r.id_rol === usuario.id_rol),
+    roles: roles.filter((r) => r.idRol === usuario.idRol),
     especialidad,
     actividad: armarActividad(usuario),
-    esPropio: usuario.id_usuario === idSesion,
+    esPropio: usuario.idUsuario === idSesion,
   });
 
   contenedor.querySelector('[data-cambiar-estado]').addEventListener('click', async (event) => {
     const activo = usuario.estado === 'activo';
     const accion = activo ? 'desactivar' : 'activar';
-    if (!window.confirm(`¿Seguro que quieres ${accion} la cuenta de ${nombreCompleto(usuario)}?`)) return;
+    if (!window.confirm(`¿Seguro que quieres ${accion} la cuenta de ${usuario.nombreCompleto}?`)) return;
     const boton = event.currentTarget;
     boton.disabled = true;
     try {
-      await cambiarEstadoUsuario(usuario.id_usuario, activo ? 'inactivo' : 'activo');
+      await cambiarEstadoUsuario(usuario.idUsuario, activo ? 'inactivo' : 'activo');
       await cargar(id, idSesion);
     } catch (error) {
       boton.disabled = false;
@@ -147,6 +147,6 @@ const iniciar = async () => {
   contenedor.removeAttribute('aria-busy');
 };
 
-iniciar().catch(() => {
-  contenedor.innerHTML = '<p class="empty-state__text">No pudimos cargar la cuenta. Recarga la página.</p>';
+iniciar().catch((error) => {
+  contenedor.innerHTML = `<p class="empty-state__text">${escapar(error.message)}</p>`;
 });
