@@ -7,13 +7,12 @@ import {
   leerIdDeUrl,
   limpiarAlEditar,
   mostrarNoEncontrado,
-  nombreCompleto,
-  rolesPorUsuario,
   setBreadcrumb,
   TELEFONO,
   validarCampos,
 } from './app.js';
-import { actualizarUsuario, crearUsuario, obtenerRoles, obtenerUsuario, obtenerUsuarioRoles } from './datos.js';
+import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
+import { actualizarUsuario, crearUsuario, obtenerRoles, obtenerUsuario } from './usuarios-api.js';
 import { escapar } from './utils.js';
 
 const contenido = document.querySelector('[data-contenido]');
@@ -36,8 +35,8 @@ const renderRoles = (roles, seleccionado) => {
     .map(
       (r) => `
       <label class="choice-card">
-        <input type="radio" name="id_rol" value="${r.id_rol}" ${r.id_rol === seleccionado ? 'checked' : ''} />
-        <span class="choice-card__title">${escapar(etiquetaRol(r.nombre_rol))}</span>
+        <input type="radio" name="id_rol" value="${escapar(r.nombreRol)}" ${r.nombreRol === seleccionado ? 'checked' : ''} />
+        <span class="choice-card__title">${escapar(etiquetaRol(r.nombreRol))}</span>
         <span class="choice-card__text">${escapar(r.descripcion ?? '')}</span>
       </label>`,
     )
@@ -58,9 +57,9 @@ const reglas = (edicion) => ({
 });
 
 const modoEdicion = (usuario) => {
-  const destino = `/usuario-detalle.html?id=${usuario.id_usuario}`;
+  const destino = `/usuario-detalle.html?id=${usuario.idUsuario}`;
   document.querySelector('[data-titulo]').textContent = 'Editar usuario';
-  document.title = `Editar ${nombreCompleto(usuario)} · AguaAlerta`;
+  document.title = `Editar ${usuario.nombreCompleto} · AguaAlerta`;
   setBreadcrumb('Editar usuario');
   guardar.textContent = 'Guardar cambios';
   document.querySelectorAll('[data-volver]').forEach((a) => (a.href = destino));
@@ -68,22 +67,20 @@ const modoEdicion = (usuario) => {
   document.querySelector('label[for="contrasena"]').textContent = 'Nueva contraseña';
   form.querySelector('[data-hint-contrasena]').textContent = 'Déjala vacía para conservar la contraseña actual.';
   campos.nombre.value = usuario.nombre;
-  campos.apellido_paterno.value = usuario.apellido_paterno;
-  campos.apellido_materno.value = usuario.apellido_materno ?? '';
+  campos.apellido_paterno.value = usuario.apellidoPaterno;
+  campos.apellido_materno.value = usuario.apellidoMaterno ?? '';
   campos.correo.value = usuario.correo;
   campos.telefono.value = usuario.telefono ?? '';
   campos.estado.checked = usuario.estado === 'activo';
 };
 
 const iniciar = async () => {
-  const sesion = await iniciarPanel();
-  if (!sesion) return;
+  if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  const [roles, usuario, usuarioRoles] = await Promise.all([
+  const [roles, usuario] = await Promise.all([
     obtenerRoles(),
     id ? obtenerUsuario(id) : null,
-    id ? obtenerUsuarioRoles(id) : [],
   ]);
 
   if (new URLSearchParams(window.location.search).has('id') && !usuario) {
@@ -98,8 +95,7 @@ const iniciar = async () => {
   }
 
   const activos = roles.filter((r) => r.estado === 'activo');
-  const rolActual = usuario ? rolesPorUsuario(usuarioRoles, roles).get(usuario.id_usuario)?.[0]?.id_rol : null;
-  renderRoles(activos, rolActual);
+  renderRoles(activos, usuario?.rol);
   if (usuario) modoEdicion(usuario);
   limpiarAlEditar(form);
   guardar.disabled = false;
@@ -114,7 +110,7 @@ const iniciar = async () => {
     errorRol.textContent = rol ? '' : 'Selecciona el rol del usuario.';
     if (!rol && !invalido) invalido = contenedorRoles.querySelector('input');
 
-    if (usuario && usuario.id_usuario === sesion.id_usuario && !campos.estado.checked) {
+    if (usuario && usuario.idUsuario === usuarioDeSesion()?.id && !campos.estado.checked) {
       alerta.textContent = 'No puedes desactivar tu propia cuenta.';
       alerta.hidden = false;
       return;
@@ -125,21 +121,19 @@ const iniciar = async () => {
     }
 
     const datos = {
-      nombre: campos.nombre.value,
-      apellido_paterno: campos.apellido_paterno.value,
-      apellido_materno: campos.apellido_materno.value,
-      correo: campos.correo.value,
-      contrasena: campos.contrasena.value,
-      telefono: campos.telefono.value,
-      id_rol: rol.value,
+      nombreCompleto: [campos.nombre, campos.apellido_paterno, campos.apellido_materno].map((c) => c.value.trim()).join(' '),
+      correo: campos.correo.value.trim(),
+      contrasena: campos.contrasena.value || null,
+      telefono: campos.telefono.value.trim() || null,
+      rol: rol.value,
       estado: campos.estado.checked ? 'activo' : 'inactivo',
     };
 
     try {
       const guardado = await conCarga(guardar, 'Guardando…', () =>
-        usuario ? actualizarUsuario(usuario.id_usuario, datos) : crearUsuario(datos),
+        usuario ? actualizarUsuario(usuario.idUsuario, datos) : crearUsuario(datos),
       );
-      window.location.href = `/usuario-detalle.html?id=${guardado.id_usuario}`;
+      window.location.href = `/usuario-detalle.html?id=${guardado.idUsuario}`;
     } catch (error) {
       alerta.textContent = error.message || 'No pudimos guardar el usuario. Intenta de nuevo.';
       alerta.hidden = false;
@@ -148,7 +142,7 @@ const iniciar = async () => {
   });
 };
 
-iniciar().catch(() => {
-  alerta.textContent = 'No pudimos cargar el formulario. Recarga la página.';
+iniciar().catch((error) => {
+  alerta.textContent = error.message;
   alerta.hidden = false;
 });

@@ -30,7 +30,9 @@ async function request(method, ruta, datos) {
   const contenido = await respuesta.json().catch(() => null);
 
   if (!respuesta.ok) {
-    throw new Error(contenido?.message ?? `Error ${respuesta.status}`);
+    const error = new Error(contenido?.message ?? `Error ${respuesta.status}`);
+    error.status = respuesta.status;
+    throw error;
   }
   return contenido;
 }
@@ -39,5 +41,6 @@ export const api = {
   get: (ruta) => request("GET", ruta),
   post: (ruta, datos) => request("POST", ruta, datos),
   put: (ruta, datos) => request("PUT", ruta, datos),
+  patch: (ruta, datos) => request("PATCH", ruta, datos),
   delete: (ruta) => request("DELETE", ruta),
 };
