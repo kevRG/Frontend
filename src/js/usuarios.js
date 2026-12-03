@@ -8,9 +8,8 @@ import {
   llenarSelect,
   nombreCompleto,
   pillRol,
-  rolesPorUsuario,
 } from './app.js';
-import { obtenerRoles, obtenerUsuarioRoles, obtenerUsuarios } from './datos.js';
+import { obtenerRoles, obtenerUsuarios } from './usuarios-api.js';
 import { aFecha, escapar, normalizar } from './utils.js';
 
 const lista = document.querySelector('[data-lista]');
@@ -67,9 +66,9 @@ const renderLista = () => {
 const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
-  const [listaUsuarios, usuarioRoles, roles] = await Promise.all([obtenerUsuarios(), obtenerUsuarioRoles(), obtenerRoles()]);
+  const [listaUsuarios, roles] = await Promise.all([obtenerUsuarios(), obtenerRoles()]);
   usuarios = listaUsuarios.sort((a, b) => nombreCompleto(a).localeCompare(nombreCompleto(b), 'es'));
-  rolesDe = rolesPorUsuario(usuarioRoles, roles);
+  rolesDe = new Map(usuarios.map((u) => [u.id_usuario, roles.filter((r) => r.id_rol === u.id_rol)]));
 
   const activos = usuarios.filter((u) => u.estado === 'activo').length;
   document.querySelector('[data-resumen-texto]').textContent =
