@@ -1,4 +1,5 @@
 import { api } from './api.js';
+import { listaOpcional } from './app.js';
 
 /* Usuarios y roles con la API. Los campos se usan con el mismo nombre que regresa la API (idUsuario, nombreRol...). */
 export const obtenerRoles = () => api.get('/api/roles');
@@ -15,10 +16,20 @@ export const obtenerUsuario = async (id) => {
   }
 };
 
-/** Especialidad de la cuenta si tiene ficha de técnico; si no, null. */
-export const obtenerEspecialidad = async (idUsuario) => {
-  const tecnicos = await api.get('/api/tecnicos');
-  return tecnicos.find((t) => t.idUsuario === idUsuario)?.especialidad ?? null;
+/** Ficha de técnico de la cuenta, o null si no tiene. */
+export const obtenerTecnicoDe = async (idUsuario) => {
+  const tecnicos = await listaOpcional(api.get('/api/tecnicos'));
+  return tecnicos.find((t) => t.idUsuario === idUsuario) ?? null;
+};
+
+/** Viviendas del ciudadano; [] si la cuenta no es de un ciudadano. */
+export const obtenerViviendasDe = (idCiudadano) =>
+  idCiudadano ? listaOpcional(api.get(`/api/viviendas?idCiudadano=${idCiudadano}`)) : Promise.resolve([]);
+
+/** Abastecimientos que registró la cuenta (la API no filtra por responsable, se filtra aquí). */
+export const obtenerAbastecimientosDe = async (idUsuario) => {
+  const abastecimientos = await listaOpcional(api.get('/api/abastecimientos'));
+  return abastecimientos.filter((a) => a.idUsuarioResponsable === idUsuario);
 };
 
 export const cambiarEstadoUsuario = (id, estado) => api.patch(`/api/usuarios/${id}/estado`, { estado });
