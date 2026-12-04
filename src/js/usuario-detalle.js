@@ -4,6 +4,7 @@ import {
   etiquetaRol,
   formatoFecha,
   formatoFechaHora,
+  formatoLitros,
   iniciales,
   iniciarPanel,
   leerIdDeUrl,
@@ -12,17 +13,83 @@ import {
   setBreadcrumb,
 } from './app.js';
 import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
-import { cambiarEstadoUsuario, obtenerEspecialidad, obtenerRoles, obtenerUsuario } from './usuarios-api.js';
+import {
+  cambiarEstadoUsuario,
+  obtenerAbastecimientosDe,
+  obtenerRoles,
+  obtenerTecnicoDe,
+  obtenerUsuario,
+  obtenerViviendasDe,
+} from './usuarios-api.js';
 import { escapar, icono } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
 
-/* Las viviendas y la actividad se agregan cuando la API tenga esas rutas. */
-const armarActividad = (usuario) => [
-  { fecha: usuario.fechaRegistro, tipo: 'Registro', detalle: 'Se creó la cuenta en el sistema' },
-];
+const ACTIVIDAD_VISIBLE = 8;
 
-const render = ({ usuario: u, roles, especialidad, actividad, esPropio }) => {
+/** Registro de la cuenta y abastecimientos que registró, del más reciente al más antiguo. */
+const armarActividad = (usuario, abastecimientos) =>
+  [
+    ...abastecimientos.map((a) => ({
+      fecha: a.fechaHora,
+      tipo: 'Abastecimiento',
+      detalle: `${formatoLitros.format(a.litrosRecibidos)} L a ${a.nombreDeposito ?? 'depósito'}`,
+    })),
+    { fecha: usuario.fechaRegistro, tipo: 'Registro', detalle: 'Se creó la cuenta en el sistema' },
+  ]
+    .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
+    .slice(0, ACTIVIDAD_VISIBLE);
+
+/** Viviendas registradas del ciudadano. Solo se muestra si la cuenta es de un ciudadano. */
+const tarjetaViviendas = (usuario, viviendas) => {
+  if (!usuario.idCiudadano) return '';
+  const filas = viviendas.length
+    ? viviendas
+        .map(
+          (v) => `
+      <tr>
+        <td class="data-table__td">
+          ${escapar([v.calle, v.numeroExterior, v.numeroInterior && `int. ${v.numeroInterior}`].filter(Boolean).join(' '))}
+          <span class="data-table__secondary">${escapar(v.referencia ?? '')}</span>
+        </td>
+        <td class="data-table__td">${escapar(v.nombreColonia ?? '—')}</td>
+        <td class="data-table__td">${escapar(v.tipoVivienda ?? '—')}</td>
+        <td class="data-table__td">${escapar(String(v.numeroHabitantes ?? '—'))}</td>
+      </tr>`,
+        )
+        .join('')
+    : '<tr><td class="data-table__empty" colspan="4">Este ciudadano todavía no tiene viviendas registradas.</td></tr>';
+  return `
+    <section class="card card--spaced" aria-labelledby="viviendas-titulo">
+      <header class="card__header">
+        <div>
+          <p class="eyebrow">Ciudadano</p>
+          <h2 class="card__title" id="viviendas-titulo">Viviendas registradas</h2>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="data-table__th" scope="col">Dirección</th>
+              <th class="data-table__th" scope="col">Colonia</th>
+              <th class="data-table__th" scope="col">Tipo</th>
+              <th class="data-table__th" scope="col">Habitantes</th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>
+    </section>`;
+};
+
+/** Especialidad con enlace a la ficha del técnico, o "No aplica". */
+const fichaTecnica = (tecnico) =>
+  tecnico
+    ? `<a class="card__link" href="/tecnico-detalle.html?id=${Number(tecnico.id)}">${escapar(tecnico.especialidad)}</a>`
+    : 'No aplica';
+
+const render = ({ usuario: u, roles, tecnico, viviendas, actividad, esPropio }) => {
   const activo = u.estado === 'activo';
   const id = Number(u.idUsuario);
   const filas = actividad
@@ -91,25 +158,32 @@ const render = ({ usuario: u, roles, especialidad, actividad, esPropio }) => {
           <div class="info-list__row"><dt class="info-list__term">Teléfono</dt><dd class="info-list__value">${escapar(u.telefono ?? '—')}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Registro</dt><dd class="info-list__value">${escapar(formatoFecha.format(new Date(u.fechaRegistro)))}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Estado</dt><dd class="info-list__value">${activo ? 'Activa' : 'Inactiva'}</dd></div>
-          <div class="info-list__row"><dt class="info-list__term">Ficha técnica</dt><dd class="info-list__value">${escapar(especialidad ?? 'No aplica')}</dd></div>
+          <div class="info-list__row"><dt class="info-list__term">Ficha técnica</dt><dd class="info-list__value">${fichaTecnica(tecnico)}</dd></div>
         </dl>
       </section>
-    </div>`;
+    </div>
+    ${tarjetaViviendas(u, viviendas)}`;
 };
 
 const cargar = async (id, idSesion) => {
   const usuario = await obtenerUsuario(id);
   if (!usuario) return false;
 
-  const [roles, especialidad] = await Promise.all([obtenerRoles(), obtenerEspecialidad(usuario.idUsuario)]);
+  const [roles, tecnico, viviendas, abastecimientos] = await Promise.all([
+    obtenerRoles(),
+    obtenerTecnicoDe(usuario.idUsuario),
+    obtenerViviendasDe(usuario.idCiudadano),
+    obtenerAbastecimientosDe(usuario.idUsuario),
+  ]);
 
   setBreadcrumb(usuario.nombreCompleto);
   document.title = `${usuario.nombreCompleto} · AguaAlerta`;
   render({
     usuario,
     roles: roles.filter((r) => r.idRol === usuario.idRol),
-    especialidad,
-    actividad: armarActividad(usuario),
+    tecnico,
+    viviendas,
+    actividad: armarActividad(usuario, abastecimientos),
     esPropio: usuario.idUsuario === idSesion,
   });
 
