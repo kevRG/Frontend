@@ -9,29 +9,17 @@ import {
   formatoFechaHora,
   iniciarPanel,
   leerIdDeUrl,
+  listaOpcional,
   llenarSelect,
   mapasReporte,
   mostrarNoEncontrado,
   nombreTecnico,
+  obtenerCatalogos,
   pillEstadoReporte,
   pillPrioridad,
   setBreadcrumb,
 } from './app.js';
-import {
-  actualizarAtencionReporte,
-  crearAsignacion,
-  obtenerAsignaciones,
-  obtenerCatalogos,
-  obtenerCategoriasProblemas,
-  obtenerCiudadanos,
-  obtenerColonias,
-  obtenerEvidencias,
-  obtenerReporte,
-  obtenerTecnicos,
-  obtenerTuberia,
-  obtenerUsuarios,
-  obtenerViviendas,
-} from './datos.js';
+import { api } from './api.js';
 import { puedeEntrar } from './permisos.js';
 import { obtenerUsuario } from './sesion.js';
 import { aFecha, escapar, icono } from './utils.js';
@@ -50,20 +38,20 @@ const filasAsignaciones = (asignaciones, mapas) => {
   }
   return asignaciones
     .map((a) => {
-      const tecnico = mapas.tecnico.get(a.id_tecnico);
+      const tecnico = mapas.tecnico.get(a.idTecnico);
       return `
       <tr>
         <td class="data-table__td">
-          ${tecnico ? `<a class="card__link" href="/tecnico-detalle.html?id=${tecnico.id_tecnico}">${escapar(nombreTecnico(tecnico))}</a>` : '—'}
-          <span class="data-table__secondary">Asignado: ${escapar(fechaCorta(a.fecha_asignacion))}</span>
+          ${tecnico ? `<a class="card__link" href="/tecnico-detalle.html?id=${tecnico.id}">${escapar(nombreTecnico(tecnico))}</a>` : '—'}
+          <span class="data-table__secondary">Asignado: ${escapar(fechaCorta(a.fechaAsignacion))}</span>
         </td>
         <td class="data-table__td">
-          ${escapar(fechaCorta(a.fecha_inicio))}
-          <span class="data-table__secondary">Término: ${escapar(fechaCorta(a.fecha_termino))}</span>
+          ${escapar(fechaCorta(a.fechaInicio))}
+          <span class="data-table__secondary">Término: ${escapar(fechaCorta(a.fechaTermino))}</span>
         </td>
         <td class="data-table__td"><span class="pill pill--${PILL_ASIGNACION[a.estado] ?? 'neutral'}">${escapar(a.estado)}</span></td>
         <td class="data-table__td">
-          ${escapar(a.resultado_atencion ?? '—')}
+          ${escapar(a.resultadoAtencion ?? '—')}
           <span class="data-table__secondary">${escapar(a.observaciones ?? '')}</span>
         </td>
       </tr>`;
@@ -77,10 +65,10 @@ const galeria = (evidencias) =>
         .map(
           (e) => `
         <figure class="evidence-grid__item">
-          <a href="${escapar(e.url_fotografia)}" target="_blank" rel="noopener">
-            <img class="evidence-grid__img" src="${escapar(e.url_fotografia)}" alt="${escapar(e.descripcion ?? 'Evidencia del reporte')}" loading="lazy" />
+          <a href="${escapar(e.urlFotografia)}" target="_blank" rel="noopener">
+            <img class="evidence-grid__img" src="${escapar(e.urlFotografia)}" alt="${escapar(e.descripcion ?? 'Evidencia del reporte')}" loading="lazy" />
           </a>
-          <figcaption class="evidence-grid__caption">${escapar(e.descripcion ?? fechaCorta(e.fecha_carga))}</figcaption>
+          <figcaption class="evidence-grid__caption">${escapar(e.descripcion ?? fechaCorta(e.fechaCarga))}</figcaption>
         </figure>`,
         )
         .join('')}</div>`
@@ -108,11 +96,9 @@ const formAsignar = (reporte) =>
     </form>`;
 
 const render = ({ reporte: r, contexto, tuberia, asignaciones, evidencias, mapas, catalogos, puedeGestionar }) => {
-  const { vivienda, colonia, ciudadano, usuario, categoria } = contexto;
-  const folio = folioReporte(r.id_reporte);
-  const nombreCiudadano = ciudadano
-    ? [ciudadano.nombre, ciudadano.apellido_paterno, ciudadano.apellido_materno].filter(Boolean).join(' ')
-    : '—';
+  const { vivienda, colonia, ciudadano, categoria } = contexto;
+  const folio = folioReporte(r.idReporte);
+  const nombreCiudadano = ciudadano?.nombreCompleto || '—';
 
   contenedor.innerHTML = `
     <header class="page-header">
@@ -120,14 +106,14 @@ const render = ({ reporte: r, contexto, tuberia, asignaciones, evidencias, mapas
         <p class="eyebrow">Reporte · ${escapar(folio)} · ${escapar(fechaCortaReporte(fechaDeReporte(r)))}</p>
         <h1 class="page-header__title">${escapar(r.titulo)}</h1>
         <div class="detail-header__badges">
-          <span class="pill pill--info">${escapar(categoria?.nombre_categoria ?? 'Sin categoría')}</span>
-          <span class="pill pill--${pillPrioridad(r.nivel_prioridad)}">Prioridad ${escapar(r.nivel_prioridad)}</span>
+          <span class="pill pill--info">${escapar(categoria?.nombreCategoria ?? 'Sin categoría')}</span>
+          <span class="pill pill--${pillPrioridad(r.nivelPrioridad)}">Prioridad ${escapar(r.nivelPrioridad)}</span>
           <span class="pill pill--${pillEstadoReporte(r.estado)}">${escapar(r.estado)}</span>
         </div>
       </div>
       ${
         puedeGestionar
-          ? `<div class="page-header__actions"><a class="button" href="/reporte-form.html?id=${r.id_reporte}">${icono('pencil', 'icon icon--sm')}<span>Editar reporte</span></a></div>`
+          ? `<div class="page-header__actions"><a class="button" href="/reporte-form.html?id=${r.idReporte}">${icono('pencil', 'icon icon--sm')}<span>Editar reporte</span></a></div>`
           : ''
       }
     </header>
@@ -204,11 +190,11 @@ const render = ({ reporte: r, contexto, tuberia, asignaciones, evidencias, mapas
           </header>
           <dl class="info-list">
             ${fila('Folio', escapar(folio))}
-            ${fila('Categoría', escapar(categoria ? `${categoria.nombre_categoria} · gravedad ${categoria.nivel_gravedad.toLowerCase()}` : '—'))}
-            ${fila('Fecha y hora', escapar(`${r.fecha_reporte} · ${r.hora_reporte.slice(0, 5)}`))}
+            ${fila('Categoría', escapar(categoria ? `${categoria.nombreCategoria} · gravedad ${categoria.nivelGravedad.toLowerCase()}` : '—'))}
+            ${fila('Fecha y hora', escapar(`${r.fechaReporte} · ${r.horaReporte.slice(0, 5)}`))}
             ${fila('Ubicación', escapar(r.ubicacion))}
-            ${fila('Colonia', escapar(colonia?.nombre_colonia ?? '—'))}
-            ${fila('Tubería', escapar(tuberia ? `${tuberia.codigo_tuberia} · ${tuberia.estado}` : 'No relacionada'))}
+            ${fila('Colonia', escapar(colonia?.nombreColonia ?? '—'))}
+            ${fila('Tubería', escapar(tuberia ? `${tuberia.codigoTuberia} · ${tuberia.estado}` : 'No relacionada'))}
           </dl>
         </section>
 
@@ -221,10 +207,10 @@ const render = ({ reporte: r, contexto, tuberia, asignaciones, evidencias, mapas
           </header>
           <dl class="info-list">
             ${fila('Vivienda', escapar(direccionVivienda(vivienda) || '—'))}
-            ${fila('Tipo', escapar(vivienda ? `${vivienda.tipo_vivienda} · ${vivienda.numero_habitantes} habitantes` : '—'))}
+            ${fila('Tipo', escapar(vivienda ? `${vivienda.tipoVivienda} · ${vivienda.numeroHabitantes} habitantes` : '—'))}
             ${fila('Ciudadano', escapar(nombreCiudadano))}
-            ${fila('Teléfono', escapar(usuario?.telefono ?? '—'))}
-            ${fila('Correo', escapar(usuario?.correo ?? '—'))}
+            ${fila('Teléfono', escapar(ciudadano?.telefono ?? '—'))}
+            ${fila('Correo', escapar(ciudadano?.correo ?? '—'))}
           </dl>
         </section>
       </div>
@@ -232,10 +218,10 @@ const render = ({ reporte: r, contexto, tuberia, asignaciones, evidencias, mapas
 
   /* Seguimiento: el estado y la prioridad los puede cambiar todo el personal. */
   const atencion = contenedor.querySelector('[data-form-atencion]');
-  llenarSelect(atencion.elements.estado, catalogos.estados_reporte.map((e) => ({ texto: e, valor: e })));
+  llenarSelect(atencion.elements.estado, catalogos.estadosReporte.map((e) => ({ texto: e, valor: e })));
   llenarSelect(atencion.elements.nivel_prioridad, catalogos.prioridades.map((p) => ({ texto: p, valor: p })));
   atencion.elements.estado.value = r.estado;
-  atencion.elements.nivel_prioridad.value = r.nivel_prioridad;
+  atencion.elements.nivel_prioridad.value = r.nivelPrioridad;
 };
 
 const nota = (elemento, texto, ok) => {
@@ -247,7 +233,12 @@ const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  const reporte = id ? await obtenerReporte(id) : null;
+  const reporte = id
+    ? await api.get(`/api/reportes/${id}`).catch((error) => {
+        if (error.status === 404) return null;
+        throw error;
+      })
+    : null;
   if (!reporte) {
     setBreadcrumb('No localizado');
     mostrarNoEncontrado(contenedor, {
@@ -259,27 +250,29 @@ const iniciar = async () => {
     return;
   }
 
-  const [catalogos, categorias, viviendas, colonias, ciudadanos, usuarios, tecnicos, todas, evidencias, tuberia] =
+  const [catalogos, categorias, viviendas, colonias, ciudadanos, tecnicos, delReporte, evidencias, tuberia] =
     await Promise.all([
       obtenerCatalogos(),
-      obtenerCategoriasProblemas(),
-      obtenerViviendas(),
-      obtenerColonias(),
-      obtenerCiudadanos(),
-      obtenerUsuarios(),
-      obtenerTecnicos(),
-      obtenerAsignaciones(),
-      obtenerEvidencias(reporte.id_reporte),
-      reporte.id_tuberia ? obtenerTuberia(reporte.id_tuberia) : null,
+      listaOpcional(api.get('/api/categorias')),
+      listaOpcional(api.get('/api/viviendas')),
+      listaOpcional(api.get('/api/colonias')),
+      listaOpcional(api.get('/api/ciudadanos')),
+      listaOpcional(api.get('/api/tecnicos')),
+      listaOpcional(api.get(`/api/asignaciones?idReporte=${reporte.idReporte}`)),
+      listaOpcional(api.get(`/api/evidencias?idReporte=${reporte.idReporte}`)),
+      reporte.idTuberia
+        ? api.get(`/api/tuberias/${reporte.idTuberia}`).catch((error) => {
+            if (error.status === 404) return null;
+            throw error;
+          })
+        : null,
     ]);
 
-  const mapas = mapasReporte({ viviendas, colonias, ciudadanos, usuarios, categorias, tecnicos });
-  const asignaciones = todas
-    .filter((a) => a.id_reporte === reporte.id_reporte)
-    .sort((a, b) => aFecha(b.fecha_asignacion) - aFecha(a.fecha_asignacion));
+  const mapas = mapasReporte({ viviendas, colonias, ciudadanos, categorias, tecnicos });
+  const asignaciones = [...delReporte].sort((a, b) => aFecha(b.fechaAsignacion) - aFecha(a.fechaAsignacion));
   const puedeGestionar = puedeEntrar('reporte-form', obtenerUsuario()?.role);
 
-  const folio = folioReporte(reporte.id_reporte);
+  const folio = folioReporte(reporte.idReporte);
   setBreadcrumb(folio);
   document.title = `${folio} ${reporte.titulo} · AguaAlerta`;
   render({ reporte, contexto: contextoReporte(reporte, mapas), tuberia, asignaciones, evidencias, mapas, catalogos, puedeGestionar });
@@ -288,9 +281,11 @@ const iniciar = async () => {
   const atencion = contenedor.querySelector('[data-form-atencion]');
   atencion.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const datos = Object.fromEntries(new FormData(atencion));
+    const { estado, nivel_prioridad: nivelPrioridad } = Object.fromEntries(new FormData(atencion));
     try {
-      await conCarga(atencion.querySelector('[type=submit]'), 'Guardando…', () => actualizarAtencionReporte(reporte.id_reporte, datos));
+      await conCarga(atencion.querySelector('[type=submit]'), 'Guardando…', () =>
+        api.patch(`/api/reportes/${reporte.idReporte}/estado`, { estado, nivelPrioridad }),
+      );
       window.location.reload();
     } catch (error) {
       nota(atencion.querySelector('[data-nota-atencion]'), error.message, false);
@@ -303,7 +298,7 @@ const iniciar = async () => {
     asignar.elements.id_tecnico,
     tecnicos
       .filter((t) => t.disponibilidad !== 'Fuera de turno')
-      .map((t) => ({ texto: `${nombreTecnico(t)} · ${t.especialidad}`, valor: t.id_tecnico })),
+      .map((t) => ({ texto: `${nombreTecnico(t)} · ${t.especialidad}`, valor: t.id })),
     'Seleccionar técnico',
   );
   asignar.addEventListener('submit', async (event) => {
@@ -318,7 +313,10 @@ const iniciar = async () => {
     }
     try {
       await conCarga(asignar.querySelector('[type=submit]'), 'Asignando…', () =>
-        crearAsignacion(reporte.id_reporte, Object.fromEntries(new FormData(asignar))),
+        api.post(`/api/reportes/${reporte.idReporte}/asignaciones`, {
+          idTecnico: Number(select.value),
+          observaciones: asignar.elements.observaciones.value,
+        }),
       );
       window.location.reload();
     } catch (e) {
