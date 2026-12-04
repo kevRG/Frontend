@@ -2,21 +2,28 @@
  * Panel interno: lo que comparten home y los módulos (sesión, sidebar, topbar,
  * alertas, contadores del menú y utilidades de vista).
  */
-import {
-  marcarNotificacionesLeidas,
-  obtenerDepositos,
-  obtenerNotificaciones,
-  obtenerReportes,
-  obtenerRoles,
-  obtenerUsuario,
-  obtenerUsuarioRoles,
-} from './datos.js';
-import { UMBRAL_CRITICO, aFecha, cerrarSesion, escapar, haceCuanto, icono, leerSesion, porcentajeLlenado } from './utils.js';
+import { api } from './api.js';
+import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
+import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeDeposito } from './utils.js';
 
 /* --------------------------------------------------------------------------
    Utilidades de vista compartidas
    -------------------------------------------------------------------------- */
 export const formatoLitros = new Intl.NumberFormat('en-US');
+
+/**
+ * Pide una lista a la API. Si la ruta todavía no existe (404, su controller sigue pendiente)
+ * regresa una lista vacía para que la página cargue con lo demás.
+ */
+export const listaOpcional = (peticion) =>
+  peticion.catch((error) => {
+    if (error.status === 404) return [];
+    throw error;
+  });
+
+/** Listas fijas de los selects (GET /api/catalogos): tiposDeposito, estadosDeposito, prioridades... */
+export const obtenerCatalogos = () => api.get('/api/catalogos');
+
 export const formatoFecha = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 export const formatoFechaHora = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
@@ -67,29 +74,28 @@ export const setBreadcrumb = (texto) => {
 /* --------------------------------------------------------------------------
    Sesión y usuario
    -------------------------------------------------------------------------- */
-const cargarUsuario = async () => {
-  const idUsuario = leerSesion();
-  if (!idUsuario) return null;
+/* Nombre visible de cada rol del API (el API lo guarda en minúsculas). */
+/* Roles de la tabla Roles y de la API (en minúsculas) con su nombre para mostrar. */
+const NOMBRE_ROL = { administrador: 'Administrador', tecnico: 'Técnico', ciudadano: 'Ciudadano' };
 
-  const usuario = await obtenerUsuario(idUsuario);
-  if (!usuario || usuario.estado !== 'activo') {
-    cerrarSesion();
-    return null;
-  }
+export const etiquetaRol = (nombreRol) => NOMBRE_ROL[nombreRol] ?? nombreRol;
 
-  const [asignados, roles] = await Promise.all([obtenerUsuarioRoles(idUsuario), obtenerRoles()]);
-  const rol = asignados.map((ur) => roles.find((r) => r.id_rol === ur.id_rol)).find((r) => r && r.nombre_rol !== 'Ciudadano');
-  if (!rol) {
-    cerrarSesion();
-    return null;
-  }
-  return { ...usuario, nombre_rol: rol.nombre_rol };
+/** Usuario de la sesión del API (guardado por login.js). */
+const cargarUsuario = () => {
+  const usuario = usuarioDeSesion();
+  if (!usuario) return null;
+
+  return {
+    nombre: usuario.name,
+    correo: usuario.email,
+    nombre_rol: etiquetaRol(usuario.role),
+  };
 };
 
 const setTodos = (selector, callback) => document.querySelectorAll(selector).forEach(callback);
 
 const renderUsuario = (usuario) => {
-  const nombre = usuario.nombre_usuario;
+  const { nombre } = usuario;
   setTodos('[data-usuario-iniciales]', (el) => {
     el.textContent = iniciales(nombre);
     el.title = nombre;
@@ -123,11 +129,14 @@ const renderBadge = (selector, cantidad, etiqueta) => {
 };
 
 const renderContadores = async () => {
-  const [reportes, depositos] = await Promise.all([obtenerReportes(), obtenerDepositos()]);
+  const [reportes, depositos] = await Promise.all([
+    listaOpcional(api.get('/api/reportes')),
+    listaOpcional(api.get('/api/depositos')),
+  ]);
   renderBadge('[data-badge-reportes]', reportes.filter((r) => r.estado !== 'Cerrado').length, 'reportes activos');
   renderBadge(
     '[data-badge-depositos]',
-    depositos.filter((d) => porcentajeLlenado(d) < UMBRAL_CRITICO).length,
+    depositos.filter((d) => porcentajeDeposito(d) < UMBRAL_CRITICO).length,
     'alertas',
   );
 };
@@ -182,9 +191,9 @@ const renderAlertas = (notificaciones) => {
   const lista = document.querySelector('[data-alertas]');
   const contador = document.querySelector('[data-alertas-contador]');
   const alertas = notificaciones
-    .filter((n) => ALERTAS[n.tipo_alerta])
-    .sort((a, b) => aFecha(b.fecha_hora) - aFecha(a.fecha_hora));
-  const nuevas = alertas.filter((n) => n.estado_lectura === 'no leída').length;
+    .filter((n) => ALERTAS[n.tipoAlerta])
+    .sort((a, b) => aFecha(b.fechaHora) - aFecha(a.fechaHora));
+  const nuevas = alertas.filter((n) => !n.leida).length;
 
   contador.className = `pill pill--${nuevas ? 'danger' : 'neutral'}`;
   contador.textContent = nuevas ? `${nuevas} ${nuevas === 1 ? 'nueva' : 'nuevas'}` : 'Al día';
@@ -192,16 +201,16 @@ const renderAlertas = (notificaciones) => {
   lista.innerHTML = alertas.length
     ? alertas
         .map((n) => {
-          const tipo = ALERTAS[n.tipo_alerta];
-          const destino = n.id_deposito ? `/deposito-detalle.html?id=${n.id_deposito}` : '#';
+          const tipo = ALERTAS[n.tipoAlerta];
+          const destino = n.idDeposito ? `/deposito-detalle.html?id=${n.idDeposito}` : '#';
           return `
       <li>
         <a class="alerts__item" href="${destino}">
           <span class="alerts__icon ${tipo.modificador}">${icono(tipo.icon)}</span>
           <span class="alerts__text">
-            <b>${escapar(n.tipo_alerta)}</b>
+            <b>${escapar(n.tipoAlerta)}</b>
             <small>${escapar(n.mensaje)}</small>
-            <em>${escapar(haceCuanto(aFecha(n.fecha_hora)).replace(/^h/, 'H'))}</em>
+            <em>${escapar(haceCuanto(aFecha(n.fechaHora)).replace(/^h/, 'H'))}</em>
           </span>
         </a>
       </li>`;
@@ -210,11 +219,11 @@ const renderAlertas = (notificaciones) => {
     : '<li class="alerts__empty">No hay alertas críticas.</li>';
 };
 
-const initNotificaciones = async (idUsuario) => {
+const initNotificaciones = async () => {
   const boton = document.querySelector('.icon-button--notify');
   const panel = document.getElementById('alertas');
-  const notificaciones = await obtenerNotificaciones(idUsuario);
-  const sinLeer = notificaciones.filter((n) => n.estado_lectura === 'no leída').length;
+  const notificaciones = await listaOpcional(api.get('/api/notificaciones'));
+  const sinLeer = notificaciones.filter((n) => !n.leida).length;
 
   renderAlertas(notificaciones);
   if (sinLeer) {
@@ -229,7 +238,7 @@ const initNotificaciones = async (idUsuario) => {
       boton.classList.add('icon-button--read');
       boton.setAttribute('aria-label', 'Notificaciones');
       /* Marcar como leídas no debe bloquear el popover; si falla, se reintenta al volver a abrir. */
-      marcarNotificacionesLeidas(idUsuario).catch(() => boton.classList.remove('icon-button--read'));
+      api.patch('/api/notificaciones/leidas').catch(() => boton.classList.remove('icon-button--read'));
     }
   };
 
@@ -257,7 +266,7 @@ const initNotificaciones = async (idUsuario) => {
  * si la hay, regresa el usuario con su nombre_rol.
  */
 export const iniciarPanel = async () => {
-  const usuario = await cargarUsuario();
+  const usuario = cargarUsuario();
   if (!usuario) {
     window.location.replace('/login.html');
     return null;
@@ -267,8 +276,8 @@ export const iniciarPanel = async () => {
   renderUsuario(usuario);
   initSidebar();
   initBusqueda();
-  document.querySelector('[data-cerrar-sesion]').addEventListener('click', cerrarSesion);
-  await Promise.all([renderContadores(), initNotificaciones(usuario.id_usuario)]);
+  /* El botón de cerrar sesión lo conecta main.js. */
+  await Promise.all([renderContadores(), initNotificaciones()]);
   return usuario;
 };
 
@@ -353,9 +362,9 @@ export const ESTADOS_ASIGNACION_ACTIVOS = ['En camino', 'En sitio'];
 /** Pill de disponibilidad: si atiende un reporte, lo muestra. */
 export const disponibilidadTecnico = (tecnico, asignaciones) => {
   const activa = asignaciones.find(
-    (a) => a.id_tecnico === tecnico.id_tecnico && ESTADOS_ASIGNACION_ACTIVOS.includes(a.estado),
+    (a) => a.idTecnico === tecnico.id && ESTADOS_ASIGNACION_ACTIVOS.includes(a.estado),
   );
-  if (activa) return { texto: `Atendiendo #REP-${activa.id_reporte}`, pill: 'warning' };
+  if (activa) return { texto: `Atendiendo #REP-${activa.idReporte}`, pill: 'warning' };
   if (tecnico.disponibilidad === 'Disponible') return { texto: 'Disponible', pill: 'success' };
   if (tecnico.disponibilidad === 'En servicio') return { texto: 'En servicio', pill: 'warning' };
   return { texto: tecnico.disponibilidad, pill: 'neutral' };
@@ -363,10 +372,10 @@ export const disponibilidadTecnico = (tecnico, asignaciones) => {
 
 /** Resueltas en los últimos 30 días y efectividad (concluidas / asignadas). */
 export const rendimientoTecnico = (idTecnico, asignaciones) => {
-  const propias = asignaciones.filter((a) => a.id_tecnico === idTecnico);
+  const propias = asignaciones.filter((a) => a.idTecnico === idTecnico);
   const concluidas = propias.filter((a) => a.estado === 'Concluida');
   const hace30 = Date.now() - 30 * 86_400_000;
-  const resueltasMes = concluidas.filter((a) => a.fecha_termino && aFecha(a.fecha_termino).getTime() >= hace30).length;
+  const resueltasMes = concluidas.filter((a) => a.fechaTermino && new Date(a.fechaTermino).getTime() >= hace30).length;
   const efectividad = propias.length ? Math.round((concluidas.length / propias.length) * 100) : null;
   return { total: propias.length, concluidas: concluidas.length, resueltasMes, efectividad };
 };
@@ -376,19 +385,76 @@ export const avatarVariante = (id) => (id % 4 === 0 ? '' : `avatar--${id % 4}`);
 /* --------------------------------------------------------------------------
    Usuarios: rol principal y color de su etiqueta
    -------------------------------------------------------------------------- */
-const PILL_ROL = { Administrador: 'success', 'Operadora central': 'info', Técnico: 'warning', Ciudadano: 'neutral' };
+const PILL_ROL = { administrador: 'success', tecnico: 'warning', ciudadano: 'neutral' };
 
 export const pillRol = (nombreRol) => PILL_ROL[nombreRol] ?? 'neutral';
 
-/** Roles de cada usuario: Map(id_usuario → [Rol, ...]); el interno va primero. */
-export const rolesPorUsuario = (usuarioRoles, roles) => {
-  const rolPorId = new Map(roles.map((r) => [r.id_rol, r]));
-  const mapa = new Map();
-  usuarioRoles.forEach((ur) => {
-    const rol = rolPorId.get(ur.id_rol);
-    if (!rol) return;
-    mapa.set(ur.id_usuario, [...(mapa.get(ur.id_usuario) ?? []), rol]);
-  });
-  mapa.forEach((lista) => lista.sort((a, b) => a.id_rol - b.id_rol));
-  return mapa;
+/* --------------------------------------------------------------------------
+   Reportes: folio, colores de prioridad y estado, y datos que salen por JOIN
+   -------------------------------------------------------------------------- */
+export const PRIORIDADES = {
+  Crítica: { orden: 0, modificador: 'danger' },
+  Alta: { orden: 1, modificador: 'warning' },
+  Media: { orden: 2, modificador: 'neutral' },
+  Baja: { orden: 3, modificador: 'neutral' },
 };
+
+export const ESTADOS_REPORTE = {
+  'Sin asignar': 'danger',
+  'En proceso': 'success',
+  Diagnóstico: 'warning',
+  Programado: 'warning',
+  Cerrado: 'neutral',
+};
+
+export const folioReporte = (id) => `#REP-${id}`;
+export const fechaDeReporte = (reporte) => aFecha(reporte.fechaReporte, reporte.horaReporte);
+export const pillPrioridad = (prioridad) => PRIORIDADES[prioridad]?.modificador ?? 'neutral';
+export const pillEstadoReporte = (estado) => ESTADOS_REPORTE[estado] ?? 'neutral';
+
+/** "Hoy, 09:42", "Ayer, 18:05" o "12 nov, 08:40". */
+export const fechaCortaReporte = (fecha) => {
+  const hora = fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const ayer = new Date();
+  ayer.setDate(ayer.getDate() - 1);
+  if (fecha.toDateString() === new Date().toDateString()) return `Hoy, ${hora}`;
+  if (fecha.toDateString() === ayer.toDateString()) return `Ayer, ${hora}`;
+  return `${fecha.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}, ${hora}`;
+};
+
+/** Dirección de una vivienda: "Priv. Norte 8 int. B". */
+export const direccionVivienda = (v) =>
+  v ? `${v.calle} ${v.numeroExterior}${v.numeroInterior ? ` int. ${v.numeroInterior}` : ''}` : '';
+
+/**
+ * Mapas para resolver los JOIN de un reporte:
+ * reporte → vivienda → colonia, y reporte → ciudadano (que ya trae nombre, correo y teléfono).
+ */
+export const mapasReporte = ({ viviendas = [], colonias = [], ciudadanos = [], categorias = [], tecnicos = [] }) => ({
+  vivienda: new Map(viviendas.map((v) => [v.idVivienda, v])),
+  colonia: new Map(colonias.map((c) => [c.idColonia, c])),
+  ciudadano: new Map(ciudadanos.map((c) => [c.idCiudadano, c])),
+  categoria: new Map(categorias.map((c) => [c.idCategoria, c])),
+  tecnico: new Map(tecnicos.map((t) => [t.id, t])),
+});
+
+export const contextoReporte = (reporte, mapas) => {
+  const vivienda = mapas.vivienda.get(reporte.idVivienda) ?? null;
+  return {
+    vivienda,
+    colonia: vivienda ? (mapas.colonia.get(vivienda.idColonia) ?? null) : null,
+    ciudadano: mapas.ciudadano.get(reporte.idCiudadano ?? vivienda?.idCiudadano) ?? null,
+    categoria: mapas.categoria.get(reporte.idCategoria) ?? null,
+  };
+};
+
+/** Técnico responsable: el de la asignación más reciente del reporte (null si no tiene). */
+export const responsableReporte = (idReporte, asignaciones, mapas) => {
+  const ultima = asignaciones
+    .filter((a) => a.idReporte === idReporte)
+    .sort((a, b) => aFecha(b.fechaAsignacion) - aFecha(a.fechaAsignacion))[0];
+  return ultima ? (mapas.tecnico.get(ultima.idTecnico) ?? null) : null;
+};
+
+/** Nombre del técnico (nombre y apellidos, que la API trae de usuarios por JOIN). */
+export const nombreTecnico = (t) => (t ? `${t.nombre} ${t.apellidos}` : '');

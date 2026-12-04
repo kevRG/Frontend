@@ -1,6 +1,6 @@
+import './main.js';
+import { api } from './api.js';
 import {
-  EMAIL,
-  TELEFONO,
   conCarga,
   hoyISO,
   iniciarPanel,
@@ -8,19 +8,10 @@ import {
   limpiarAlEditar,
   llenarSelect,
   mostrarNoEncontrado,
+  obtenerCatalogos,
   setBreadcrumb,
   validarCampos,
 } from './app.js';
-import {
-  actualizarTecnico,
-  crearTecnico,
-  obtenerCatalogos,
-  obtenerRoles,
-  obtenerTecnico,
-  obtenerTecnicos,
-  obtenerUsuarioRoles,
-  obtenerUsuarios,
-} from './datos.js';
 
 const contenido = document.querySelector('[data-contenido]');
 const form = document.querySelector('[data-formulario]');
@@ -33,74 +24,84 @@ form.addEventListener('submit', (event) => event.preventDefault());
 guardar.disabled = true;
 const hintUsuario = form.querySelector('[data-hint-id_usuario]');
 
-let candidatos = [];
+let usuarios = [];
 
-/** Usuarios activos con rol Técnico que todavía no tienen ficha técnica. */
-const buscarCandidatos = async () => {
-  const [usuarios, usuarioRoles, roles, tecnicos] = await Promise.all([
-    obtenerUsuarios(),
-    obtenerUsuarioRoles(),
-    obtenerRoles(),
-    obtenerTecnicos(),
-  ]);
-  const idRolTecnico = roles.find((r) => r.nombre_rol === 'Técnico')?.id_rol;
-  const conFicha = new Set(tecnicos.map((t) => t.id_usuario));
-  return usuarios.filter(
-    (u) =>
-      u.estado === 'activo' &&
-      !conFicha.has(u.id_usuario) &&
-      usuarioRoles.some((ur) => ur.id_usuario === u.id_usuario && ur.id_rol === idRolTecnico),
-  );
+/*
+ * La ficha del técnico guarda especialidad, fecha de contratación y disponibilidad. El nombre,
+ * el teléfono y el correo salen de su cuenta en Usuarios. Para crearla se manda el correo de
+ * una cuenta con rol tecnico que todavía no tenga ficha; la especialidad se manda por nombre.
+ */
+
+/** Cuentas activas con rol tecnico que todavía no tienen ficha. */
+const buscarCandidatos = (tecnicos) => {
+  const conFicha = new Set(tecnicos.map((t) => t.idUsuario));
+  return usuarios.filter((u) => u.estado === 'activo' && u.rol === 'tecnico' && !conFicha.has(u.idUsuario));
 };
 
-/** Al elegir la cuenta, propone nombre, apellidos, teléfono y correo. */
-const prellenar = () => {
-  const usuario = candidatos.find((u) => u.id_usuario === Number(campos.id_usuario.value));
-  if (!usuario) return;
-  const [nombre, ...apellidos] = usuario.nombre_usuario.split(/\s+/);
-  if (!campos.nombre.value) campos.nombre.value = nombre;
-  if (!campos.apellidos.value) campos.apellidos.value = apellidos.join(' ');
-  if (!campos.telefono.value) campos.telefono.value = usuario.telefono ?? '';
-  if (!campos.correo.value) campos.correo.value = usuario.correo;
+const datosDeCuenta = (u) => [u.nombreCompleto, u.telefono, u.correo].filter(Boolean).join(' · ');
+
+/** Muestra (solo lectura) los datos de la cuenta elegida. */
+const mostrarCuenta = () => {
+  const usuario = usuarios.find((u) => u.idUsuario === Number(campos.id_usuario.value));
+  if (usuario) hintUsuario.textContent = datosDeCuenta(usuario);
 };
 
-const reglas = (catalogos, edicion) => ({
+const reglas = (catalogos, especialidades, edicion) => ({
   id_usuario: (v) => (!edicion && !v ? 'Selecciona la cuenta de usuario del técnico.' : ''),
-  nombre: (v) => (!v ? 'Escribe el nombre.' : v.length > 100 ? 'Máximo 100 caracteres.' : ''),
-  apellidos: (v) => (!v ? 'Escribe los apellidos.' : v.length > 150 ? 'Máximo 150 caracteres.' : ''),
-  telefono: (v) => (v && !TELEFONO.test(v) ? 'Usa de 10 a 20 dígitos.' : ''),
-  correo: (v) => (!v ? 'Escribe el correo institucional.' : !EMAIL.test(v) ? 'El correo no tiene un formato válido.' : ''),
-  especialidad: (v) => (!catalogos.especialidades.includes(v) ? 'Selecciona la especialidad.' : ''),
+  id_especialidad: (v) => (!especialidades.some((e) => e.especialidad === v) ? 'Selecciona la especialidad.' : ''),
   disponibilidad: (v) => (!catalogos.disponibilidades.includes(v) ? 'Selecciona la disponibilidad.' : ''),
   fecha_contratacion: (v) => (v && v > hoyISO() ? 'La fecha no puede ser futura.' : ''),
-  master_key: (v) => (edicion ? '' : !v ? 'Ingresa la master key.' : v.length < 8 ? 'La master key tiene al menos 8 caracteres.' : ''),
 });
 
 const modoEdicion = (tecnico) => {
-  const destino = `/tecnico-detalle.html?id=${tecnico.id_tecnico}`;
+  const nombre = `${tecnico.nombre} ${tecnico.apellidos}`;
   document.querySelector('[data-titulo]').textContent = 'Editar técnico';
-  document.title = `Editar ${tecnico.nombre} ${tecnico.apellidos} · AguaAlerta`;
+  document.title = `Editar ${nombre} · AguaAlerta`;
   setBreadcrumb('Editar técnico');
   guardar.textContent = 'Guardar cambios';
-  document.querySelectorAll('[data-volver]').forEach((a) => (a.href = destino));
-  form.querySelector('[data-solo-alta]').remove();
+  document.querySelectorAll('[data-volver]').forEach((a) => (a.href = `/tecnico-detalle.html?id=${Number(tecnico.id)}`));
 
+  llenarSelect(campos.id_usuario, [{ texto: nombre, valor: tecnico.idUsuario }]);
   campos.id_usuario.disabled = true;
-  hintUsuario.textContent = 'La cuenta vinculada no se puede cambiar.';
-  ['nombre', 'apellidos', 'telefono', 'correo', 'especialidad', 'disponibilidad', 'fecha_contratacion'].forEach((n) => {
-    campos[n].value = tecnico[n] ?? '';
-  });
+  hintUsuario.textContent = `${[nombre, tecnico.telefono, tecnico.correo].filter(Boolean).join(' · ')}. La cuenta vinculada no se puede cambiar; sus datos se editan en Usuarios.`;
+  campos.id_especialidad.value = tecnico.especialidad;
+  campos.disponibilidad.value = tecnico.disponibilidad;
+  campos.fecha_contratacion.value = tecnico.fechaContratacion ?? '';
 };
+
+const modoAlta = (tecnicos) => {
+  const candidatos = buscarCandidatos(tecnicos);
+  llenarSelect(
+    campos.id_usuario,
+    candidatos.map((u) => ({ texto: `${u.nombreCompleto} · ${u.correo}`, valor: u.idUsuario })),
+    'Seleccionar usuario',
+  );
+  hintUsuario.innerHTML = candidatos.length
+    ? 'Solo aparecen cuentas activas con rol Técnico que aún no tienen ficha.'
+    : 'No hay cuentas con rol Técnico sin ficha. <a class="card__link" href="/usuario-form.html">Crea primero la cuenta en Usuarios</a>.';
+  campos.id_usuario.addEventListener('change', mostrarCuenta);
+  campos.fecha_contratacion.value = hoyISO();
+};
+
+/** El técnico que se edita, o null si no existe (404). */
+const obtenerTecnico = (id) =>
+  api.get(`/api/tecnicos/${id}`).catch((error) => {
+    if (error.status === 404) return null;
+    throw error;
+  });
 
 const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  const [catalogos, tecnico, usuarios] = await Promise.all([
+  const [catalogos, especialidades, tecnico, listaUsuarios, tecnicos] = await Promise.all([
     obtenerCatalogos(),
+    api.get('/api/especialidades'),
     id ? obtenerTecnico(id) : null,
-    obtenerUsuarios(),
+    id ? [] : api.get('/api/usuarios'),
+    id ? [] : api.get('/api/tecnicos'),
   ]);
+  usuarios = listaUsuarios;
 
   if (new URLSearchParams(window.location.search).has('id') && !tecnico) {
     setBreadcrumb('No localizado');
@@ -113,31 +114,21 @@ const iniciar = async () => {
     return;
   }
 
-  llenarSelect(campos.especialidad, catalogos.especialidades.map((e) => ({ texto: e, valor: e })), 'Seleccionar especialidad');
+  /* La API recibe la especialidad por nombre. */
+  llenarSelect(
+    campos.id_especialidad,
+    especialidades.map((e) => ({ texto: e.especialidad, valor: e.especialidad })),
+    'Seleccionar especialidad',
+  );
   llenarSelect(campos.disponibilidad, catalogos.disponibilidades.map((d) => ({ texto: d, valor: d })));
   campos.fecha_contratacion.max = hoyISO();
 
-  if (tecnico) {
-    const vinculado = usuarios.find((u) => u.id_usuario === tecnico.id_usuario);
-    llenarSelect(campos.id_usuario, [{ texto: `${vinculado?.nombre_usuario ?? 'Sin cuenta'} · ${vinculado?.correo ?? ''}`, valor: tecnico.id_usuario }]);
-    modoEdicion(tecnico);
-  } else {
-    candidatos = await buscarCandidatos();
-    llenarSelect(
-      campos.id_usuario,
-      candidatos.map((u) => ({ texto: `${u.nombre_usuario} · ${u.correo}`, valor: u.id_usuario })),
-      'Seleccionar usuario',
-    );
-    hintUsuario.innerHTML = candidatos.length
-      ? 'Solo aparecen cuentas activas con rol Técnico que aún no tienen ficha.'
-      : 'No hay cuentas con rol Técnico sin ficha. <a class="card__link" href="/usuario-form.html">Crea primero la cuenta en Usuarios</a>.';
-    campos.id_usuario.addEventListener('change', prellenar);
-    campos.fecha_contratacion.value = hoyISO();
-  }
+  if (tecnico) modoEdicion(tecnico);
+  else modoAlta(tecnicos);
   limpiarAlEditar(form);
   guardar.disabled = false;
 
-  const reglasForm = reglas(catalogos, Boolean(tecnico));
+  const reglasForm = reglas(catalogos, especialidades, Boolean(tecnico));
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     alerta.hidden = true;
@@ -148,21 +139,30 @@ const iniciar = async () => {
       return;
     }
 
-    const datos = Object.fromEntries(new FormData(form));
+    const datos = {
+      especialidad: campos.id_especialidad.value,
+      fechaContratacion: campos.fecha_contratacion.value || null,
+      disponibilidad: campos.disponibilidad.value,
+    };
+    if (!tecnico) {
+      datos.correo = usuarios.find((u) => u.idUsuario === Number(campos.id_usuario.value))?.correo;
+    }
+
     try {
       const guardado = await conCarga(guardar, 'Guardando…', () =>
-        tecnico ? actualizarTecnico(tecnico.id_tecnico, datos) : crearTecnico(datos, datos.master_key),
+        tecnico ? api.put(`/api/tecnicos/${Number(tecnico.id)}`, datos) : api.post('/api/tecnicos', datos),
       );
-      window.location.href = `/tecnico-detalle.html?id=${guardado.id_tecnico}`;
+      window.location.href = `/tecnico-detalle.html?id=${Number(guardado.id)}`;
     } catch (error) {
-      alerta.textContent = error.message || 'No pudimos guardar al técnico. Intenta de nuevo.';
+      alerta.textContent = error.message;
       alerta.hidden = false;
       alerta.scrollIntoView({ block: 'center' });
     }
   });
 };
 
-iniciar().catch(() => {
-  alerta.textContent = 'No pudimos cargar el formulario. Recarga la página.';
+/* Muestra el mensaje que regresa la API. */
+iniciar().catch((error) => {
+  alerta.textContent = error.message;
   alerta.hidden = false;
 });

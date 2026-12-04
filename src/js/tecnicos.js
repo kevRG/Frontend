@@ -1,5 +1,17 @@
-import { avatarVariante, disponibilidadTecnico, iniciales, iniciarPanel, llenarSelect, rendimientoTecnico } from './app.js';
-import { obtenerAsignaciones, obtenerCatalogos, obtenerTecnicos } from './datos.js';
+import './main.js';
+import { api } from './api.js';
+import {
+  avatarVariante,
+  disponibilidadTecnico,
+  iniciales,
+  iniciarPanel,
+  listaOpcional,
+  llenarSelect,
+  obtenerCatalogos,
+  rendimientoTecnico,
+} from './app.js';
+import { puedeEntrar } from './permisos.js';
+import { obtenerUsuario } from './sesion.js';
 import { escapar, normalizar } from './utils.js';
 
 const lista = document.querySelector('[data-lista]');
@@ -12,13 +24,14 @@ let tecnicos = [];
 let asignaciones = [];
 
 const tarjeta = (t) => {
+  const id = Number(t.id);
   const nombre = `${t.nombre} ${t.apellidos}`;
   const estado = disponibilidadTecnico(t, asignaciones);
-  const { resueltasMes, efectividad } = rendimientoTecnico(t.id_tecnico, asignaciones);
+  const { resueltasMes, efectividad } = rendimientoTecnico(id, asignaciones);
   return `
     <article class="person-card">
       <div class="person-card__top">
-        <span class="avatar ${avatarVariante(t.id_tecnico)}" aria-hidden="true">${escapar(iniciales(nombre))}</span>
+        <span class="avatar ${avatarVariante(id)}" aria-hidden="true">${escapar(iniciales(nombre))}</span>
         <span class="pill pill--${estado.pill}">${escapar(estado.texto)}</span>
       </div>
       <h2 class="person-card__name">${escapar(nombre)}</h2>
@@ -33,7 +46,7 @@ const tarjeta = (t) => {
           <span class="person-card__metric-value">${efectividad === null ? '—' : `${efectividad}%`}</span>
         </div>
       </div>
-      <a class="person-card__link" href="/tecnico-detalle.html?id=${t.id_tecnico}">Ver perfil y asignaciones</a>
+      <a class="person-card__link" href="/tecnico-detalle.html?id=${id}">Ver perfil y asignaciones</a>
     </article>`;
 };
 
@@ -52,9 +65,12 @@ const renderLista = () => {
 const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
+  /* Solo administración registra personal. */
+  document.querySelector('[data-solo-gestion]').hidden = !puedeEntrar('tecnico-form', obtenerUsuario()?.role);
+
   const [listaTecnicos, listaAsignaciones, catalogos] = await Promise.all([
-    obtenerTecnicos(),
-    obtenerAsignaciones(),
+    api.get('/api/tecnicos'),
+    listaOpcional(api.get('/api/asignaciones')),
     obtenerCatalogos(),
   ]);
   tecnicos = listaTecnicos.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
@@ -83,6 +99,7 @@ const iniciar = async () => {
   );
 };
 
-iniciar().catch(() => {
-  lista.innerHTML = '<p class="empty-state__text">No pudimos cargar a los técnicos. Recarga la página.</p>';
+/* Muestra el mensaje que regresa la API. */
+iniciar().catch((error) => {
+  lista.innerHTML = `<p class="empty-state__text">${escapar(error.message)}</p>`;
 });

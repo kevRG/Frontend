@@ -19,8 +19,10 @@ export const normalizar = (texto) =>
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '');
 
-/** Convierte un DATETIME ('AAAA-MM-DD HH:MM:SS') o DATE ('AAAA-MM-DD') a Date local. */
+/** Convierte una fecha de la API a Date local: ISO ('AAAA-MM-DDTHH:MM:SS') o DATE ('AAAA-MM-DD') con su hora. */
 export const aFecha = (valor, hora = '00:00:00') => {
+  /* LocalDateTime llega como ISO ("2026-12-03T10:15:00"); LocalDate llega sin hora y se le agrega `hora`. */
+  if (String(valor).includes('T')) return new Date(valor);
   const [dia, tiempo = hora] = String(valor).split(' ');
   return new Date(`${dia}T${tiempo}`);
 };
@@ -28,9 +30,9 @@ export const aFecha = (valor, hora = '00:00:00') => {
 /** ¿La fecha cae en el mismo día que `referencia`? */
 export const mismoDia = (a, b = new Date()) => a.toDateString() === b.toDateString();
 
-/** Porcentaje de llenado de un depósito. */
-export const porcentajeLlenado = (deposito) =>
-  Math.round((deposito.nivel_actual_litros / deposito.capacidad_litros) * 100);
+/** Porcentaje de llenado de un depósito con los campos de la API (capacidadLitros, nivelActualLitros). */
+export const porcentajeDeposito = (deposito) =>
+  deposito.capacidadLitros ? Math.round(((deposito.nivelActualLitros ?? 0) / deposito.capacidadLitros) * 100) : 0;
 
 /** Nivel por debajo del cual un depósito se considera crítico. */
 export const UMBRAL_CRITICO = 20;

@@ -1,5 +1,7 @@
+import './main.js';
 import {
   avatarVariante,
+  etiquetaRol,
   formatoFecha,
   formatoFechaHora,
   formatoLitros,
@@ -8,54 +10,93 @@ import {
   leerIdDeUrl,
   mostrarNoEncontrado,
   pillRol,
-  rolesPorUsuario,
   setBreadcrumb,
 } from './app.js';
+import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
 import {
   cambiarEstadoUsuario,
-  obtenerAbastecimientos,
-  obtenerAsignaciones,
-  obtenerDepositos,
-  obtenerNotificaciones,
+  obtenerAbastecimientosDe,
   obtenerRoles,
-  obtenerTecnicos,
+  obtenerTecnicoDe,
   obtenerUsuario,
-  obtenerUsuarioRoles,
-} from './datos.js';
-import { aFecha, escapar, icono } from './utils.js';
+  obtenerViviendasDe,
+} from './usuarios-api.js';
+import { escapar, icono } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
+
 const ACTIVIDAD_VISIBLE = 8;
 
-/** Junta notificaciones, asignaciones (si es técnico) y abastecimientos registrados. */
-const armarActividad = ({ usuario, notificaciones, tecnico, asignaciones, abastecimientos, depositos }) => {
-  const depositoPorId = new Map(depositos.map((d) => [d.id_deposito, d]));
-  const eventos = [
-    ...notificaciones.map((n) => ({ fecha: n.fecha_hora, tipo: n.tipo_alerta, detalle: n.mensaje })),
-    ...(tecnico
-      ? asignaciones
-          .filter((a) => a.id_tecnico === tecnico.id_tecnico)
-          .map((a) => ({ fecha: a.fecha_asignacion, tipo: 'Asignación', detalle: `#REP-${a.id_reporte} · ${a.estado}` }))
-      : []),
-    ...abastecimientos
-      .filter((a) => a.id_usuario_responsable === usuario.id_usuario)
-      .map((a) => ({
-        fecha: a.fecha_hora,
-        tipo: 'Abastecimiento',
-        detalle: `${formatoLitros.format(a.cantidad_litros)} L a ${depositoPorId.get(a.id_deposito)?.nombre_deposito ?? 'depósito'}`,
-      })),
-    { fecha: usuario.fecha_registro, tipo: 'Registro', detalle: 'Se creó la cuenta en el sistema' },
-  ];
-  return eventos.sort((a, b) => aFecha(b.fecha) - aFecha(a.fecha)).slice(0, ACTIVIDAD_VISIBLE);
+/** Registro de la cuenta y abastecimientos que registró, del más reciente al más antiguo. */
+const armarActividad = (usuario, abastecimientos) =>
+  [
+    ...abastecimientos.map((a) => ({
+      fecha: a.fechaHora,
+      tipo: 'Abastecimiento',
+      detalle: `${formatoLitros.format(a.litrosRecibidos)} L a ${a.nombreDeposito ?? 'depósito'}`,
+    })),
+    { fecha: usuario.fechaRegistro, tipo: 'Registro', detalle: 'Se creó la cuenta en el sistema' },
+  ]
+    .sort((a, b) => new Date(b.fecha) - new Date(a.fecha))
+    .slice(0, ACTIVIDAD_VISIBLE);
+
+/** Viviendas registradas del ciudadano. Solo se muestra si la cuenta es de un ciudadano. */
+const tarjetaViviendas = (usuario, viviendas) => {
+  if (!usuario.idCiudadano) return '';
+  const filas = viviendas.length
+    ? viviendas
+        .map(
+          (v) => `
+      <tr>
+        <td class="data-table__td">
+          ${escapar([v.calle, v.numeroExterior, v.numeroInterior && `int. ${v.numeroInterior}`].filter(Boolean).join(' '))}
+          <span class="data-table__secondary">${escapar(v.referencia ?? '')}</span>
+        </td>
+        <td class="data-table__td">${escapar(v.nombreColonia ?? '—')}</td>
+        <td class="data-table__td">${escapar(v.tipoVivienda ?? '—')}</td>
+        <td class="data-table__td">${escapar(String(v.numeroHabitantes ?? '—'))}</td>
+      </tr>`,
+        )
+        .join('')
+    : '<tr><td class="data-table__empty" colspan="4">Este ciudadano todavía no tiene viviendas registradas.</td></tr>';
+  return `
+    <section class="card card--spaced" aria-labelledby="viviendas-titulo">
+      <header class="card__header">
+        <div>
+          <p class="eyebrow">Ciudadano</p>
+          <h2 class="card__title" id="viviendas-titulo">Viviendas registradas</h2>
+        </div>
+      </header>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th class="data-table__th" scope="col">Dirección</th>
+              <th class="data-table__th" scope="col">Colonia</th>
+              <th class="data-table__th" scope="col">Tipo</th>
+              <th class="data-table__th" scope="col">Habitantes</th>
+            </tr>
+          </thead>
+          <tbody>${filas}</tbody>
+        </table>
+      </div>
+    </section>`;
 };
 
-const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
+/** Especialidad con enlace a la ficha del técnico, o "No aplica". */
+const fichaTecnica = (tecnico) =>
+  tecnico
+    ? `<a class="card__link" href="/tecnico-detalle.html?id=${Number(tecnico.id)}">${escapar(tecnico.especialidad)}</a>`
+    : 'No aplica';
+
+const render = ({ usuario: u, roles, tecnico, viviendas, actividad, esPropio }) => {
   const activo = u.estado === 'activo';
+  const id = Number(u.idUsuario);
   const filas = actividad
     .map(
       (e) => `
       <tr>
-        <td class="data-table__td">${escapar(formatoFechaHora.format(aFecha(e.fecha)))}</td>
+        <td class="data-table__td">${escapar(formatoFechaHora.format(new Date(e.fecha)))}</td>
         <td class="data-table__td"><b>${escapar(e.tipo)}</b></td>
         <td class="data-table__td">${escapar(e.detalle)}</td>
       </tr>`,
@@ -65,12 +106,12 @@ const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
   contenedor.innerHTML = `
     <header class="page-header">
       <div class="detail-header">
-        <span class="avatar avatar--xl ${avatarVariante(u.id_usuario)}" aria-hidden="true">${escapar(iniciales(u.nombre_usuario))}</span>
+        <span class="avatar avatar--xl ${avatarVariante(id)}" aria-hidden="true">${escapar(iniciales(u.nombreCompleto))}</span>
         <div>
-          <p class="eyebrow">Cuenta · USR-${String(u.id_usuario).padStart(3, '0')}</p>
-          <h1 class="page-header__title">${escapar(u.nombre_usuario)}</h1>
+          <p class="eyebrow">Cuenta · USR-${String(id).padStart(3, '0')}</p>
+          <h1 class="page-header__title">${escapar(u.nombreCompleto)}</h1>
           <div class="detail-header__badges">
-            ${roles.map((r) => `<span class="pill pill--${pillRol(r.nombre_rol)}">${escapar(r.nombre_rol)}</span>`).join('')}
+            ${roles.map((r) => `<span class="pill pill--${pillRol(r.nombreRol)}">${escapar(etiquetaRol(r.nombreRol))}</span>`).join('')}
             <span class="pill pill--${activo ? 'success' : 'neutral'}">${activo ? 'Activa' : 'Inactiva'}</span>
           </div>
         </div>
@@ -79,7 +120,7 @@ const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
         <button class="button button--secondary" type="button" data-cambiar-estado ${esPropio ? 'disabled title="No puedes desactivar tu propia cuenta"' : ''}>
           ${activo ? 'Desactivar' : 'Activar'}
         </button>
-        <a class="button" href="/usuario-form.html?id=${u.id_usuario}">${icono('pencil', 'icon icon--sm')}<span>Editar usuario</span></a>
+        <a class="button" href="/usuario-form.html?id=${id}">${icono('pencil', 'icon icon--sm')}<span>Editar usuario</span></a>
       </div>
     </header>
 
@@ -115,60 +156,59 @@ const render = ({ usuario: u, roles, tecnico, actividad, esPropio }) => {
         <dl class="info-list">
           <div class="info-list__row"><dt class="info-list__term">Correo</dt><dd class="info-list__value">${escapar(u.correo)}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Teléfono</dt><dd class="info-list__value">${escapar(u.telefono ?? '—')}</dd></div>
-          <div class="info-list__row"><dt class="info-list__term">Registro</dt><dd class="info-list__value">${escapar(formatoFecha.format(aFecha(u.fecha_registro)))}</dd></div>
+          <div class="info-list__row"><dt class="info-list__term">Registro</dt><dd class="info-list__value">${escapar(formatoFecha.format(new Date(u.fechaRegistro)))}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Estado</dt><dd class="info-list__value">${activo ? 'Activa' : 'Inactiva'}</dd></div>
-          <div class="info-list__row"><dt class="info-list__term">Ficha técnica</dt><dd class="info-list__value">${
-            tecnico
-              ? `<a class="card__link" href="/tecnico-detalle.html?id=${tecnico.id_tecnico}">${escapar(tecnico.especialidad)}</a>`
-              : 'No aplica'
-          }</dd></div>
+          <div class="info-list__row"><dt class="info-list__term">Ficha técnica</dt><dd class="info-list__value">${fichaTecnica(tecnico)}</dd></div>
         </dl>
       </section>
-    </div>`;
+    </div>
+    ${tarjetaViviendas(u, viviendas)}`;
 };
 
 const cargar = async (id, idSesion) => {
   const usuario = await obtenerUsuario(id);
   if (!usuario) return false;
 
-  const [usuarioRoles, roles, notificaciones, tecnicos, asignaciones, abastecimientos, depositos] = await Promise.all([
-    obtenerUsuarioRoles(usuario.id_usuario),
+  const [roles, tecnico, viviendas, abastecimientos] = await Promise.all([
     obtenerRoles(),
-    obtenerNotificaciones(usuario.id_usuario),
-    obtenerTecnicos(),
-    obtenerAsignaciones(),
-    obtenerAbastecimientos(),
-    obtenerDepositos(),
+    obtenerTecnicoDe(usuario.idUsuario),
+    obtenerViviendasDe(usuario.idCiudadano),
+    obtenerAbastecimientosDe(usuario.idUsuario),
   ]);
-  const tecnico = tecnicos.find((t) => t.id_usuario === usuario.id_usuario) ?? null;
 
-  setBreadcrumb(usuario.nombre_usuario);
-  document.title = `${usuario.nombre_usuario} · AguaAlerta`;
+  setBreadcrumb(usuario.nombreCompleto);
+  document.title = `${usuario.nombreCompleto} · AguaAlerta`;
   render({
     usuario,
-    roles: rolesPorUsuario(usuarioRoles, roles).get(usuario.id_usuario) ?? [],
+    roles: roles.filter((r) => r.idRol === usuario.idRol),
     tecnico,
-    actividad: armarActividad({ usuario, notificaciones, tecnico, asignaciones, abastecimientos, depositos }),
-    esPropio: usuario.id_usuario === idSesion,
+    viviendas,
+    actividad: armarActividad(usuario, abastecimientos),
+    esPropio: usuario.idUsuario === idSesion,
   });
 
   contenedor.querySelector('[data-cambiar-estado]').addEventListener('click', async (event) => {
     const activo = usuario.estado === 'activo';
     const accion = activo ? 'desactivar' : 'activar';
-    if (!window.confirm(`¿Seguro que quieres ${accion} la cuenta de ${usuario.nombre_usuario}?`)) return;
-    event.currentTarget.disabled = true;
-    await cambiarEstadoUsuario(usuario.id_usuario, activo ? 'inactivo' : 'activo');
-    await cargar(id, idSesion);
+    if (!window.confirm(`¿Seguro que quieres ${accion} la cuenta de ${usuario.nombreCompleto}?`)) return;
+    const boton = event.currentTarget;
+    boton.disabled = true;
+    try {
+      await cambiarEstadoUsuario(usuario.idUsuario, activo ? 'inactivo' : 'activo');
+      await cargar(id, idSesion);
+    } catch (error) {
+      boton.disabled = false;
+      window.alert(error.message);
+    }
   });
   return true;
 };
 
 const iniciar = async () => {
-  const sesion = await iniciarPanel();
-  if (!sesion) return;
+  if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  if (!id || !(await cargar(id, sesion.id_usuario))) {
+  if (!id || !(await cargar(id, usuarioDeSesion()?.id))) {
     setBreadcrumb('No localizado');
     mostrarNoEncontrado(contenedor, {
       titulo: 'Usuario no localizado',
@@ -181,6 +221,6 @@ const iniciar = async () => {
   contenedor.removeAttribute('aria-busy');
 };
 
-iniciar().catch(() => {
-  contenedor.innerHTML = '<p class="empty-state__text">No pudimos cargar la cuenta. Recarga la página.</p>';
+iniciar().catch((error) => {
+  contenedor.innerHTML = `<p class="empty-state__text">${escapar(error.message)}</p>`;
 });

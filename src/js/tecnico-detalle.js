@@ -1,3 +1,5 @@
+import './main.js';
+import { api } from './api.js';
 import {
   avatarVariante,
   disponibilidadTecnico,
@@ -7,12 +9,14 @@ import {
   iniciales,
   iniciarPanel,
   leerIdDeUrl,
+  listaOpcional,
   mostrarNoEncontrado,
   rendimientoTecnico,
   setBreadcrumb,
 } from './app.js';
-import { obtenerAsignaciones, obtenerReportes, obtenerTecnico, obtenerUsuario } from './datos.js';
-import { aFecha, escapar, icono } from './utils.js';
+import { puedeEntrar } from './permisos.js';
+import { obtenerUsuario as usuarioSesion } from './sesion.js';
+import { escapar, icono } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
 
@@ -23,13 +27,13 @@ const PILL_ASIGNACION = {
   Programada: 'neutral',
 };
 
-const fechaCorta = (valor) => (valor ? formatoFechaHora.format(aFecha(valor)) : '—');
+const fechaCorta = (valor) => (valor ? formatoFechaHora.format(new Date(valor)) : '—');
 
 /** Promedio en minutos entre dos campos de fecha de las asignaciones que los tienen. */
 const promedioMinutos = (asignaciones, desde, hasta) => {
   const duraciones = asignaciones
     .filter((a) => a[desde] && a[hasta])
-    .map((a) => (aFecha(a[hasta]) - aFecha(a[desde])) / 60_000);
+    .map((a) => (new Date(a[hasta]) - new Date(a[desde])) / 60_000);
   return duraciones.length ? duraciones.reduce((x, y) => x + y, 0) / duraciones.length : null;
 };
 
@@ -39,21 +43,22 @@ const filasAsignaciones = (asignaciones, reportePorId) => {
   }
   return asignaciones
     .map((a) => {
-      const reporte = reportePorId.get(a.id_reporte);
+      const idReporte = Number(a.idReporte);
+      const reporte = reportePorId.get(idReporte);
       return `
       <tr>
         <td class="data-table__td">
-          <b>#REP-${a.id_reporte}</b>
+          <a class="card__link" href="/reporte-detalle.html?id=${idReporte}"><b>#REP-${idReporte}</b></a>
           <span class="data-table__secondary">${escapar(reporte?.titulo ?? 'Reporte sin datos')}</span>
         </td>
-        <td class="data-table__td">${escapar(fechaCorta(a.fecha_asignacion))}</td>
+        <td class="data-table__td">${escapar(fechaCorta(a.fechaAsignacion))}</td>
         <td class="data-table__td">
-          ${escapar(fechaCorta(a.fecha_inicio))}
-          <span class="data-table__secondary">Término: ${escapar(fechaCorta(a.fecha_termino))}</span>
+          ${escapar(fechaCorta(a.fechaInicio))}
+          <span class="data-table__secondary">Término: ${escapar(fechaCorta(a.fechaTermino))}</span>
         </td>
         <td class="data-table__td"><span class="pill pill--${PILL_ASIGNACION[a.estado] ?? 'neutral'}">${escapar(a.estado)}</span></td>
         <td class="data-table__td">
-          ${escapar(a.resultado_atencion ?? '—')}
+          ${escapar(a.resultadoAtencion ?? '—')}
           <span class="data-table__secondary">${escapar(a.observaciones ?? '')}</span>
         </td>
       </tr>`;
@@ -61,20 +66,23 @@ const filasAsignaciones = (asignaciones, reportePorId) => {
     .join('');
 };
 
-const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
+const render = ({ tecnico: t, asignaciones, reportes }) => {
+  /* El técnico ve la ficha, pero editarla y abrir la cuenta de usuario es solo de administración. */
+  const rol = usuarioSesion()?.role;
+  const id = Number(t.id);
   const nombre = `${t.nombre} ${t.apellidos}`;
-  const estado = disponibilidadTecnico(t, todas);
-  const { total, concluidas, efectividad } = rendimientoTecnico(t.id_tecnico, todas);
-  const respuesta = promedioMinutos(asignaciones, 'fecha_asignacion', 'fecha_inicio');
-  const resolucion = promedioMinutos(asignaciones, 'fecha_asignacion', 'fecha_termino');
-  const reportePorId = new Map(reportes.map((r) => [r.id_reporte, r]));
+  const estado = disponibilidadTecnico(t, asignaciones);
+  const { total, concluidas, efectividad } = rendimientoTecnico(id, asignaciones);
+  const respuesta = promedioMinutos(asignaciones, 'fechaAsignacion', 'fechaInicio');
+  const resolucion = promedioMinutos(asignaciones, 'fechaAsignacion', 'fechaTermino');
+  const reportePorId = new Map(reportes.map((r) => [r.idReporte, r]));
 
   contenedor.innerHTML = `
     <header class="page-header">
       <div class="detail-header">
-        <span class="avatar avatar--xl ${avatarVariante(t.id_tecnico)}" aria-hidden="true">${escapar(iniciales(nombre))}</span>
+        <span class="avatar avatar--xl ${avatarVariante(id)}" aria-hidden="true">${escapar(iniciales(nombre))}</span>
         <div>
-          <p class="eyebrow">Técnico · TEC-${String(t.id_tecnico).padStart(3, '0')}</p>
+          <p class="eyebrow">Técnico · TEC-${String(id).padStart(3, '0')}</p>
           <h1 class="page-header__title">${escapar(nombre)}</h1>
           <div class="detail-header__badges">
             <span class="pill pill--info">${escapar(t.especialidad)}</span>
@@ -82,9 +90,11 @@ const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
           </div>
         </div>
       </div>
-      <div class="page-header__actions">
-        <a class="button" href="/tecnico-form.html?id=${t.id_tecnico}">${icono('pencil', 'icon icon--sm')}<span>Editar técnico</span></a>
-      </div>
+      ${
+        puedeEntrar('tecnico-form', rol)
+          ? `<div class="page-header__actions"><a class="button" href="/tecnico-form.html?id=${id}">${icono('pencil', 'icon icon--sm')}<span>Editar técnico</span></a></div>`
+          : ''
+      }
     </header>
 
     <section class="card card--spaced" aria-labelledby="rendimiento-titulo">
@@ -135,12 +145,12 @@ const render = ({ tecnico: t, usuario, asignaciones, todas, reportes }) => {
         <dl class="info-list">
           <div class="info-list__row"><dt class="info-list__term">Teléfono</dt><dd class="info-list__value">${escapar(t.telefono ?? '—')}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Correo</dt><dd class="info-list__value">${escapar(t.correo)}</dd></div>
-          <div class="info-list__row"><dt class="info-list__term">Contratación</dt><dd class="info-list__value">${escapar(formatoFecha.format(aFecha(t.fecha_contratacion)))}</dd></div>
+          <div class="info-list__row"><dt class="info-list__term">Contratación</dt><dd class="info-list__value">${escapar((t.fechaContratacion ? formatoFecha.format(new Date(`${t.fechaContratacion}T00:00`)) : '—'))}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Disponibilidad</dt><dd class="info-list__value">${escapar(t.disponibilidad)}</dd></div>
           <div class="info-list__row"><dt class="info-list__term">Cuenta de usuario</dt><dd class="info-list__value">${
-            usuario
-              ? `<a class="card__link" href="/usuario-detalle.html?id=${usuario.id_usuario}">${escapar(usuario.nombre_usuario)}</a>`
-              : '—'
+            puedeEntrar('usuario-detalle', rol)
+              ? `<a class="card__link" href="/usuario-detalle.html?id=${Number(t.idUsuario)}">${escapar(nombre)}</a>`
+              : escapar(nombre)
           }</dd></div>
         </dl>
       </section>
@@ -151,7 +161,13 @@ const iniciar = async () => {
   if (!(await iniciarPanel())) return;
 
   const id = leerIdDeUrl();
-  const tecnico = id ? await obtenerTecnico(id) : null;
+  /* 404: el técnico no existe. */
+  const tecnico = id
+    ? await api.get(`/api/tecnicos/${id}`).catch((error) => {
+        if (error.status === 404) return null;
+        throw error;
+      })
+    : null;
   if (!tecnico) {
     setBreadcrumb('No localizado');
     mostrarNoEncontrado(contenedor, {
@@ -163,22 +179,19 @@ const iniciar = async () => {
     return;
   }
 
-  const [usuario, todas, reportes] = await Promise.all([
-    obtenerUsuario(tecnico.id_usuario),
-    obtenerAsignaciones(),
-    obtenerReportes(),
+  const [propias, reportes] = await Promise.all([
+    listaOpcional(api.get(`/api/asignaciones?idTecnico=${Number(tecnico.id)}`)),
+    listaOpcional(api.get('/api/reportes')),
   ]);
-  const asignaciones = todas
-    .filter((a) => a.id_tecnico === tecnico.id_tecnico)
-    .sort((a, b) => aFecha(b.fecha_asignacion) - aFecha(a.fecha_asignacion));
+  const asignaciones = propias.sort((a, b) => new Date(b.fechaAsignacion) - new Date(a.fechaAsignacion));
 
   const nombre = `${tecnico.nombre} ${tecnico.apellidos}`;
   setBreadcrumb(nombre);
   document.title = `${nombre} · AguaAlerta`;
-  render({ tecnico, usuario, asignaciones, todas, reportes });
+  render({ tecnico, asignaciones, reportes });
   contenedor.removeAttribute('aria-busy');
 };
 
-iniciar().catch(() => {
-  contenedor.innerHTML = '<p class="empty-state__text">No pudimos cargar al técnico. Recarga la página.</p>';
+iniciar().catch((error) => {
+  contenedor.innerHTML = `<p class="empty-state__text">${escapar(error.message)}</p>`;
 });

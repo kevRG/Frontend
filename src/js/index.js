@@ -1,39 +1,11 @@
-import {
-  obtenerAbastecimientos,
-  obtenerAsignaciones,
-  obtenerColonias,
-  obtenerDepositos,
-  obtenerMediciones,
-  obtenerSensores,
-} from './datos.js';
-import {
-  UMBRAL_CRITICO,
-  aFecha,
-  escapar,
-  haceCuanto,
-  icono,
-  mismoDia,
-  normalizar,
-  porcentajeLlenado,
-  variacion,
-} from './utils.js';
+import { api } from './api.js';
+import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, normalizar, variacion } from './utils.js';
 
 const formatoMillones = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 2 });
 
 /* --------------------------------------------------------------------------
    Cálculos
    -------------------------------------------------------------------------- */
-const litrosDelDia = (abastecimientos, dia) =>
-  abastecimientos
-    .filter((a) => mismoDia(aFecha(a.fecha_hora), dia))
-    .reduce((total, a) => total + a.cantidad_litros, 0);
-
-const diaAnterior = (dias) => {
-  const d = new Date();
-  d.setDate(d.getDate() - dias);
-  return d;
-};
-
 const estadoReserva = (porcentaje) => {
   if (porcentaje >= 90) return { texto: 'Estable', modificador: 'success' };
   if (porcentaje >= 75) return { texto: 'En vigilancia', modificador: 'warning' };
@@ -77,31 +49,19 @@ const renderMetricas = ({ litrosHoy, tendenciaLitros, reservaSegura, cuadrillas 
     </li>`;
 };
 
+/* Totales de la red que calcula el API (GET /api/publico/resumen, sin iniciar sesión). */
 const cargarEstado = async () => {
-  const [depositos, sensores, mediciones, abastecimientos, asignaciones] = await Promise.all([
-    obtenerDepositos(),
-    obtenerSensores(),
-    obtenerMediciones(),
-    obtenerAbastecimientos(),
-    obtenerAsignaciones(),
-  ]);
-
-  const seguros = depositos.filter((d) => porcentajeLlenado(d) >= UMBRAL_CRITICO).length;
-  const reservaSegura = Math.round((seguros / depositos.length) * 100);
-
-  const litrosHoy = litrosDelDia(abastecimientos, new Date());
-  const litrosAyer = litrosDelDia(abastecimientos, diaAnterior(1));
-  const promedioSemana =
-    Array.from({ length: 7 }, (_, i) => litrosDelDia(abastecimientos, diaAnterior(i + 1))).reduce((a, b) => a + b, 0) / 7;
-
-  const sensoresEnLinea = sensores.filter((s) => s.estado === 'en línea').length;
-  const cuadrillas = asignaciones.filter((a) => ['Programada', 'En camino', 'En sitio'].includes(a.estado)).length;
-  const ultimaLectura = new Date(Math.max(...mediciones.map((m) => aFecha(m.fecha_hora))));
+  const { litrosHoy, litrosAyer, promedioSemana, reservaSegura: reserva, sensoresEnLinea, cuadrillas, ultimaLectura } =
+    await api.get('/api/publico/resumen');
+  /* Sin depósitos registrados el API manda reservaSegura en null. */
+  const reservaSegura = reserva ?? 0;
 
   document.querySelector('[data-reserva]').textContent = `${reservaSegura}%`;
   document.querySelector('[data-sensores]').textContent = `${sensoresEnLinea} sensores`;
   document.querySelector('[data-flujo]').textContent = variacion(litrosHoy, promedioSemana);
-  document.querySelector('[data-actualizado]').textContent = `Actualizado ${haceCuanto(ultimaLectura)}`;
+  document.querySelector('[data-actualizado]').textContent = ultimaLectura
+    ? `Actualizado ${haceCuanto(aFecha(ultimaLectura))}`
+    : 'Sin lecturas recientes';
 
   renderMetricas({ litrosHoy, tendenciaLitros: variacion(litrosHoy, litrosAyer), reservaSegura, cuadrillas });
 };
@@ -114,7 +74,16 @@ const input = form.querySelector('.search-card__input');
 const feedback = form.querySelector('.search-card__feedback');
 const SOLO_TEXTO = /^[a-zñ0-9 .]+$/;
 
-const datosConsulta = Promise.all([obtenerColonias(), obtenerDepositos()]);
+/* Suministro de cada colonia (GET /api/publico/colonias): ya trae sus depósitos sumados. */
+let datosConsulta = null;
+const suministroColonias = () => {
+  datosConsulta ??= api.get('/api/publico/colonias').catch((error) => {
+    datosConsulta = null; /* si falla, se vuelve a pedir en la siguiente consulta */
+    throw error;
+  });
+  return datosConsulta;
+};
+suministroColonias().catch(() => {}); /* se pide desde que carga la página; el error se muestra al consultar */
 
 const mostrarMensaje = (mensaje, tipo) => {
   feedback.textContent = mensaje;
@@ -148,22 +117,19 @@ form.addEventListener('submit', async (event) => {
   }
 
   try {
-    const [colonias, depositos] = await datosConsulta;
-    const colonia = colonias.find((c) => normalizar(c.nombre_colonia) === consulta);
+    const colonias = await suministroColonias();
+    const colonia = colonias.find((c) => normalizar(c.nombreColonia) === consulta);
 
     if (!colonia || colonia.estado !== 'activa') {
-      const disponibles = colonias.filter((c) => c.estado === 'activa').map((c) => c.nombre_colonia);
+      const disponibles = colonias.filter((c) => c.estado === 'activa').map((c) => c.nombreColonia);
       mostrarMensaje(`No encontramos esa colonia. Prueba con ${disponibles.join(', ')}.`, 'error');
       return;
     }
 
-    const propios = depositos.filter((d) => d.id_colonia === colonia.id_colonia);
-    const capacidad = propios.reduce((total, d) => total + d.capacidad_litros, 0);
-    const nivel = propios.reduce((total, d) => total + d.nivel_actual_litros, 0);
-    const porcentaje = capacidad ? Math.round((nivel / capacidad) * 100) : 0;
-    const criticos = propios.filter((d) => porcentajeLlenado(d) < UMBRAL_CRITICO).length;
+    const porcentaje = colonia.porcentaje ?? 0;
+    const criticos = colonia.depositosCriticos;
 
-    const detalle = `Los ${propios.length} depósitos de ${colonia.nombre_colonia} están al ${porcentaje}% de su capacidad`;
+    const detalle = `Los ${colonia.depositos} depósitos de ${colonia.nombreColonia} están al ${porcentaje}% de su capacidad`;
     const alerta = criticos ? `; ${criticos} en nivel crítico.` : '.';
     mostrarMensaje(`${estadoSuministro(porcentaje)}. ${detalle}${alerta}`, 'success');
   } catch {
