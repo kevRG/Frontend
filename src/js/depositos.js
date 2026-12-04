@@ -1,7 +1,6 @@
 import './main.js';
 import { api } from './api.js';
-import { formatoLitros, iniciarPanel, listaOpcional, llenarSelect, nivelDeposito } from './app.js';
-import { obtenerCatalogos } from './datos.js';
+import { formatoLitros, iniciarPanel, listaOpcional, llenarSelect, nivelDeposito, obtenerCatalogos } from './app.js';
 import { puedeEntrar } from './permisos.js';
 import { obtenerUsuario } from './sesion.js';
 import { aFecha, escapar, haceCuanto, icono, normalizar, porcentajeDeposito } from './utils.js';
@@ -164,7 +163,7 @@ const iniciar = async () => {
   llenarSelect(filtroNivel, NIVELES, 'Todos los niveles');
   llenarSelect(
     filtroTipo,
-    catalogos.tipos_deposito.map((t) => ({ texto: t, valor: t })),
+    catalogos.tiposDeposito.map((t) => ({ texto: t, valor: t })),
     'Todos los tipos',
   );
 
