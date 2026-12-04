@@ -1,7 +1,6 @@
 import './main.js';
 import { api } from './api.js';
 import { etiquetaRol } from './app.js';
-import { obtenerEspecialidades } from './datos.js';
 
 /* Alta de empleado con la API: crea la cuenta (POST /api/usuarios) y, si el rol es tecnico,
    su ficha de técnico (POST /api/tecnicos). Las dos rutas son solo para administrador
@@ -166,9 +165,9 @@ pasos.registro.addEventListener('submit', async (event) => {
    Catálogos
    -------------------------------------------------------------------------- */
 const cargarCatalogos = async () => {
-  /* La API no tiene catálogo de especialidades: se manda el nombre y el backend
-     lo registra si todavía no existe. */
-  const especialidades = await obtenerEspecialidades();
+  /* Especialidades registradas (GET /api/especialidades). Se manda el nombre y el
+     backend la registra si todavía no existe. */
+  const especialidades = await api.get('/api/especialidades');
   opciones(
     campos.id_especialidad,
     especialidades.map((e) => ({ texto: e.especialidad, valor: e.especialidad })),

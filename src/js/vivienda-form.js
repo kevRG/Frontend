@@ -4,25 +4,20 @@ import {
   iniciarPanel,
   leerIdDeUrl,
   limpiarAlEditar,
+  listaOpcional,
   llenarSelect,
   mostrarNoEncontrado,
-  nombreCompleto,
+  obtenerCatalogos,
   setBreadcrumb,
   validarCampos,
 } from './app.js';
-import {
-  actualizarVivienda,
-  crearVivienda,
-  obtenerCatalogos,
-  obtenerCiudadanos,
-  obtenerColonias,
-  obtenerVivienda,
-} from './datos.js';
+import { api } from './api.js';
 import { escapar } from './utils.js';
 
 /*
  * Tabla vivienda: id_colonia, id_ciudadano (opcional), calle, numero_exterior, numero_interior,
- * referencia, numero_habitantes y tipo_vivienda. El nombre del ciudadano sale de Usuarios (JOIN).
+ * referencia, numero_habitantes y tipo_vivienda. La API la manda en camelCase (idColonia, numeroExterior...)
+ * y el nombre del ciudadano ya viene en /api/ciudadanos (nombreCompleto).
  *
  * Parámetros de la dirección:
  *   ?id=N          edita la vivienda N
@@ -57,8 +52,8 @@ const destino = (idVivienda = null) => {
     return `/reporte-form.html${texto ? `?${texto}` : ''}`;
   }
   if (idVivienda && params.get('ciudadano')) {
-    const c = ciudadanos.find((x) => x.id_ciudadano === Number(params.get('ciudadano')));
-    if (c) return `/usuario-detalle.html?id=${c.id_usuario}`;
+    const c = ciudadanos.find((x) => x.idCiudadano === Number(params.get('ciudadano')));
+    if (c) return `/usuario-detalle.html?id=${c.idUsuario}`;
   }
   return '/reportes.html';
 };
@@ -77,7 +72,7 @@ const renderTipos = (opciones) => {
 };
 
 const mostrarCiudadano = () => {
-  const c = ciudadanos.find((x) => x.id_ciudadano === Number(campos.id_ciudadano.value));
+  const c = ciudadanos.find((x) => x.idCiudadano === Number(campos.id_ciudadano.value));
   form.querySelector('[data-hint-id_ciudadano]').textContent = c
     ? [c.telefono, c.correo].filter(Boolean).join(' · ')
     : 'Opcional: la vivienda puede registrarse sin un ciudadano.';
@@ -96,16 +91,26 @@ const reglas = {
   },
 };
 
+/* Campo del formulario → propiedad de la vivienda en la API. */
+const CAMPOS_API = {
+  id_colonia: 'idColonia',
+  id_ciudadano: 'idCiudadano',
+  calle: 'calle',
+  numero_exterior: 'numeroExterior',
+  numero_interior: 'numeroInterior',
+  referencia: 'referencia',
+  numero_habitantes: 'numeroHabitantes',
+};
+
 const modoEdicion = (vivienda) => {
   document.querySelector('[data-titulo]').textContent = 'Editar vivienda';
-  document.title = `Editar ${vivienda.calle} ${vivienda.numero_exterior} · AguaAlerta`;
+  document.title = `Editar ${vivienda.calle} ${vivienda.numeroExterior} · AguaAlerta`;
   setBreadcrumb('Editar vivienda');
   guardar.textContent = 'Guardar cambios';
-  ['id_colonia', 'calle', 'numero_exterior', 'numero_interior', 'referencia', 'numero_habitantes'].forEach((n) => {
-    campos[n].value = vivienda[n] ?? '';
+  Object.entries(CAMPOS_API).forEach(([campo, propiedad]) => {
+    campos[campo].value = vivienda[propiedad] ?? '';
   });
-  campos.id_ciudadano.value = vivienda.id_ciudadano ?? '';
-  const radio = form.querySelector(`input[name="tipo_vivienda"][value="${vivienda.tipo_vivienda}"]`);
+  const radio = form.querySelector(`input[name="tipo_vivienda"][value="${vivienda.tipoVivienda}"]`);
   if (radio) radio.checked = true;
 };
 
@@ -115,9 +120,14 @@ const iniciar = async () => {
   const id = leerIdDeUrl();
   const [catalogos, colonias, listaCiudadanos, vivienda] = await Promise.all([
     obtenerCatalogos(),
-    obtenerColonias(),
-    obtenerCiudadanos(),
-    id ? obtenerVivienda(id) : null,
+    listaOpcional(api.get('/api/colonias')),
+    listaOpcional(api.get('/api/ciudadanos')),
+    id
+      ? api.get(`/api/viviendas/${id}`).catch((error) => {
+          if (error.status === 404) return null;
+          throw error;
+        })
+      : null,
   ]);
   ciudadanos = listaCiudadanos;
 
@@ -135,17 +145,17 @@ const iniciar = async () => {
   document.querySelectorAll('[data-volver]').forEach((a) => (a.href = destino()));
   llenarSelect(
     campos.id_colonia,
-    colonias.filter((c) => c.estado === 'activa').map((c) => ({ texto: c.nombre_colonia, valor: c.id_colonia })),
+    colonias.filter((c) => c.estado === 'activa').map((c) => ({ texto: c.nombreColonia, valor: c.idColonia })),
     'Seleccionar colonia',
   );
   llenarSelect(
     campos.id_ciudadano,
     ciudadanos
-      .map((c) => ({ texto: nombreCompleto(c), valor: c.id_ciudadano }))
+      .map((c) => ({ texto: c.nombreCompleto, valor: c.idCiudadano }))
       .sort((a, b) => a.texto.localeCompare(b.texto, 'es')),
     'Sin ciudadano registrado',
   );
-  renderTipos(catalogos.tipos_vivienda);
+  renderTipos(catalogos.tiposVivienda);
 
   if (vivienda) {
     modoEdicion(vivienda);
@@ -170,12 +180,22 @@ const iniciar = async () => {
       return;
     }
 
-    const datos = { ...Object.fromEntries(new FormData(form)), tipo_vivienda: tipo };
+    const valor = (campo) => String(campos[campo].value).trim();
+    const datos = {
+      idColonia: Number(valor('id_colonia')),
+      idCiudadano: valor('id_ciudadano') ? Number(valor('id_ciudadano')) : null,
+      calle: valor('calle'),
+      numeroExterior: valor('numero_exterior'),
+      numeroInterior: valor('numero_interior') || null,
+      referencia: valor('referencia') || null,
+      numeroHabitantes: Number(valor('numero_habitantes')),
+      tipoVivienda: tipo,
+    };
     try {
       const guardada = await conCarga(guardar, 'Guardando…', () =>
-        vivienda ? actualizarVivienda(vivienda.id_vivienda, datos) : crearVivienda(datos),
+        vivienda ? api.put(`/api/viviendas/${vivienda.idVivienda}`, datos) : api.post('/api/viviendas', datos),
       );
-      window.location.href = destino(guardada.id_vivienda);
+      window.location.href = destino(guardada.idVivienda);
     } catch (error) {
       alerta.textContent = error.message || 'No pudimos guardar la vivienda. Intenta de nuevo.';
       alerta.hidden = false;
