@@ -2,16 +2,9 @@
  * Panel interno: lo que comparten home y los módulos (sesión, sidebar, topbar,
  * alertas, contadores del menú y utilidades de vista).
  */
-import {
-  marcarNotificacionesLeidas,
-  obtenerDepositos,
-  obtenerNotificaciones,
-  obtenerReportes,
-  obtenerUsuarios,
-} from './datos.js';
 import { api } from './api.js';
 import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
-import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeLlenado } from './utils.js';
+import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeDeposito } from './utils.js';
 
 /* --------------------------------------------------------------------------
    Utilidades de vista compartidas
@@ -91,18 +84,12 @@ const NOMBRE_ROL = { administrador: 'Administrador', tecnico: 'Técnico', ciudad
 
 export const etiquetaRol = (nombreRol) => NOMBRE_ROL[nombreRol] ?? nombreRol;
 
-/**
- * Usuario de la sesión del API (guardado por login.js). Si su correo existe en datos.js,
- * se usa su id_usuario para que sus notificaciones y su actividad sigan funcionando.
- */
-const cargarUsuario = async () => {
+/** Usuario de la sesión del API (guardado por login.js). */
+const cargarUsuario = () => {
   const usuario = usuarioDeSesion();
   if (!usuario) return null;
 
-  const usuarios = await obtenerUsuarios();
-  const local = usuarios.find((u) => u.correo.toLowerCase() === String(usuario.email ?? '').toLowerCase());
   return {
-    id_usuario: local?.id_usuario ?? null,
     nombre: usuario.name,
     correo: usuario.email,
     nombre_rol: etiquetaRol(usuario.role),
@@ -146,11 +133,14 @@ const renderBadge = (selector, cantidad, etiqueta) => {
 };
 
 const renderContadores = async () => {
-  const [reportes, depositos] = await Promise.all([obtenerReportes(), obtenerDepositos()]);
+  const [reportes, depositos] = await Promise.all([
+    listaOpcional(api.get('/api/reportes')),
+    listaOpcional(api.get('/api/depositos')),
+  ]);
   renderBadge('[data-badge-reportes]', reportes.filter((r) => r.estado !== 'Cerrado').length, 'reportes activos');
   renderBadge(
     '[data-badge-depositos]',
-    depositos.filter((d) => porcentajeLlenado(d) < UMBRAL_CRITICO).length,
+    depositos.filter((d) => porcentajeDeposito(d) < UMBRAL_CRITICO).length,
     'alertas',
   );
 };
@@ -205,9 +195,9 @@ const renderAlertas = (notificaciones) => {
   const lista = document.querySelector('[data-alertas]');
   const contador = document.querySelector('[data-alertas-contador]');
   const alertas = notificaciones
-    .filter((n) => ALERTAS[n.tipo_alerta])
-    .sort((a, b) => aFecha(b.fecha_hora) - aFecha(a.fecha_hora));
-  const nuevas = alertas.filter((n) => n.estado_lectura === 'no leída').length;
+    .filter((n) => ALERTAS[n.tipoAlerta])
+    .sort((a, b) => aFecha(b.fechaHora) - aFecha(a.fechaHora));
+  const nuevas = alertas.filter((n) => !n.leida).length;
 
   contador.className = `pill pill--${nuevas ? 'danger' : 'neutral'}`;
   contador.textContent = nuevas ? `${nuevas} ${nuevas === 1 ? 'nueva' : 'nuevas'}` : 'Al día';
@@ -215,16 +205,16 @@ const renderAlertas = (notificaciones) => {
   lista.innerHTML = alertas.length
     ? alertas
         .map((n) => {
-          const tipo = ALERTAS[n.tipo_alerta];
-          const destino = n.id_deposito ? `/deposito-detalle.html?id=${n.id_deposito}` : '#';
+          const tipo = ALERTAS[n.tipoAlerta];
+          const destino = n.idDeposito ? `/deposito-detalle.html?id=${n.idDeposito}` : '#';
           return `
       <li>
         <a class="alerts__item" href="${destino}">
           <span class="alerts__icon ${tipo.modificador}">${icono(tipo.icon)}</span>
           <span class="alerts__text">
-            <b>${escapar(n.tipo_alerta)}</b>
+            <b>${escapar(n.tipoAlerta)}</b>
             <small>${escapar(n.mensaje)}</small>
-            <em>${escapar(haceCuanto(aFecha(n.fecha_hora)).replace(/^h/, 'H'))}</em>
+            <em>${escapar(haceCuanto(aFecha(n.fechaHora)).replace(/^h/, 'H'))}</em>
           </span>
         </a>
       </li>`;
@@ -233,11 +223,11 @@ const renderAlertas = (notificaciones) => {
     : '<li class="alerts__empty">No hay alertas críticas.</li>';
 };
 
-const initNotificaciones = async (idUsuario) => {
+const initNotificaciones = async () => {
   const boton = document.querySelector('.icon-button--notify');
   const panel = document.getElementById('alertas');
-  const notificaciones = await obtenerNotificaciones(idUsuario);
-  const sinLeer = notificaciones.filter((n) => n.estado_lectura === 'no leída').length;
+  const notificaciones = await listaOpcional(api.get('/api/notificaciones'));
+  const sinLeer = notificaciones.filter((n) => !n.leida).length;
 
   renderAlertas(notificaciones);
   if (sinLeer) {
@@ -252,7 +242,7 @@ const initNotificaciones = async (idUsuario) => {
       boton.classList.add('icon-button--read');
       boton.setAttribute('aria-label', 'Notificaciones');
       /* Marcar como leídas no debe bloquear el popover; si falla, se reintenta al volver a abrir. */
-      marcarNotificacionesLeidas(idUsuario).catch(() => boton.classList.remove('icon-button--read'));
+      api.patch('/api/notificaciones/leidas').catch(() => boton.classList.remove('icon-button--read'));
     }
   };
 
@@ -280,7 +270,7 @@ const initNotificaciones = async (idUsuario) => {
  * si la hay, regresa el usuario con su nombre_rol.
  */
 export const iniciarPanel = async () => {
-  const usuario = await cargarUsuario();
+  const usuario = cargarUsuario();
   if (!usuario) {
     window.location.replace('/login.html');
     return null;
@@ -291,7 +281,7 @@ export const iniciarPanel = async () => {
   initSidebar();
   initBusqueda();
   /* El botón de cerrar sesión lo conecta main.js. */
-  await Promise.all([renderContadores(), initNotificaciones(usuario.id_usuario)]);
+  await Promise.all([renderContadores(), initNotificaciones()]);
   return usuario;
 };
 
@@ -435,13 +425,13 @@ export const ESTADOS_REPORTE = {
 };
 
 export const folioReporte = (id) => `#REP-${id}`;
-export const fechaDeReporte = (reporte) => aFecha(reporte.fecha_reporte, reporte.hora_reporte);
+export const fechaDeReporte = (reporte) => aFecha(reporte.fechaReporte, reporte.horaReporte);
 export const pillPrioridad = (prioridad) => PRIORIDADES[prioridad]?.modificador ?? 'neutral';
 export const pillEstadoReporte = (estado) => ESTADOS_REPORTE[estado] ?? 'neutral';
 
 /** Orden de la bandeja: por prioridad y, dentro de cada una, el más reciente primero. */
 export const ordenPorPrioridad = (a, b) =>
-  (PRIORIDADES[a.nivel_prioridad]?.orden ?? 9) - (PRIORIDADES[b.nivel_prioridad]?.orden ?? 9) ||
+  (PRIORIDADES[a.nivelPrioridad]?.orden ?? 9) - (PRIORIDADES[b.nivelPrioridad]?.orden ?? 9) ||
   fechaDeReporte(b) - fechaDeReporte(a);
 
 /** "Hoy, 09:42", "Ayer, 18:05" o "12 nov, 08:40". */
@@ -456,40 +446,37 @@ export const fechaCortaReporte = (fecha) => {
 
 /** Dirección de una vivienda: "Priv. Norte 8 int. B". */
 export const direccionVivienda = (v) =>
-  v ? `${v.calle} ${v.numero_exterior}${v.numero_interior ? ` int. ${v.numero_interior}` : ''}` : '';
+  v ? `${v.calle} ${v.numeroExterior}${v.numeroInterior ? ` int. ${v.numeroInterior}` : ''}` : '';
 
 /**
  * Mapas para resolver los JOIN de un reporte:
- * reporte → vivienda → colonia, y vivienda → ciudadano → usuario.
+ * reporte → vivienda → colonia, y reporte → ciudadano (que ya trae nombre, correo y teléfono).
  */
-export const mapasReporte = ({ viviendas = [], colonias = [], ciudadanos = [], usuarios = [], categorias = [], tecnicos = [] }) => ({
-  vivienda: new Map(viviendas.map((v) => [v.id_vivienda, v])),
-  colonia: new Map(colonias.map((c) => [c.id_colonia, c])),
-  ciudadano: new Map(ciudadanos.map((c) => [c.id_ciudadano, c])),
-  usuario: new Map(usuarios.map((u) => [u.id_usuario, u])),
-  categoria: new Map(categorias.map((c) => [c.id_categoria, c])),
-  tecnico: new Map(tecnicos.map((t) => [t.id_tecnico, t])),
+export const mapasReporte = ({ viviendas = [], colonias = [], ciudadanos = [], categorias = [], tecnicos = [] }) => ({
+  vivienda: new Map(viviendas.map((v) => [v.idVivienda, v])),
+  colonia: new Map(colonias.map((c) => [c.idColonia, c])),
+  ciudadano: new Map(ciudadanos.map((c) => [c.idCiudadano, c])),
+  categoria: new Map(categorias.map((c) => [c.idCategoria, c])),
+  tecnico: new Map(tecnicos.map((t) => [t.id, t])),
 });
 
 export const contextoReporte = (reporte, mapas) => {
-  const vivienda = mapas.vivienda.get(reporte.id_vivienda) ?? null;
-  const ciudadano = vivienda ? (mapas.ciudadano.get(vivienda.id_ciudadano) ?? null) : null;
+  const vivienda = mapas.vivienda.get(reporte.idVivienda) ?? null;
   return {
     vivienda,
-    colonia: vivienda ? (mapas.colonia.get(vivienda.id_colonia) ?? null) : null,
-    ciudadano,
-    usuario: ciudadano ? (mapas.usuario.get(ciudadano.id_usuario) ?? null) : null,
-    categoria: mapas.categoria.get(reporte.id_categoria) ?? null,
+    colonia: vivienda ? (mapas.colonia.get(vivienda.idColonia) ?? null) : null,
+    ciudadano: mapas.ciudadano.get(reporte.idCiudadano ?? vivienda?.idCiudadano) ?? null,
+    categoria: mapas.categoria.get(reporte.idCategoria) ?? null,
   };
 };
 
 /** Técnico responsable: el de la asignación más reciente del reporte (null si no tiene). */
 export const responsableReporte = (idReporte, asignaciones, mapas) => {
   const ultima = asignaciones
-    .filter((a) => a.id_reporte === idReporte)
-    .sort((a, b) => aFecha(b.fecha_asignacion) - aFecha(a.fecha_asignacion))[0];
-  return ultima ? (mapas.tecnico.get(ultima.id_tecnico) ?? null) : null;
+    .filter((a) => a.idReporte === idReporte)
+    .sort((a, b) => aFecha(b.fechaAsignacion) - aFecha(a.fechaAsignacion))[0];
+  return ultima ? (mapas.tecnico.get(ultima.idTecnico) ?? null) : null;
 };
 
-/** Nombre corto del técnico (nombre y apellido paterno, que vienen de Usuarios por JOIN). */
-export const nombreTecnico = (t) => (t ? `${t.nombre} ${t.apellido_paterno}` : '');
+/** Nombre del técnico (nombre y apellidos, que la API trae de usuarios por JOIN). */
+export const nombreTecnico = (t) => (t ? `${t.nombre} ${t.apellidos}` : '');
