@@ -14,17 +14,26 @@ const PAGINAS = Object.fromEntries(
 
 /* Expresiones sin cuantificadores ambiguos para evitar backtracking. */
 const INCLUDE_RE = /<include\s([^>]*)>(?:\s*<\/include>)?/g;
-const ATTR_RE = /([\w-]+)="([^"]*)"/g;
 const VAR_RE = /\{\{([\w-]+)\}\}/g;
+
+/* Lee los atributos de <include src="..." titulo="...">. Se separa por comillas en lugar de usar
+   una expresión regular, así el tiempo crece en línea recta con el tamaño del texto. */
+function leerAtributos(texto) {
+  const partes = texto.split('"');
+  const datos = {};
+  for (let i = 0; i + 1 < partes.length; i += 2) {
+    const clave = partes[i].trim();
+    if (clave.endsWith("=")) datos[clave.slice(0, -1).trim()] = partes[i + 1];
+  }
+  return datos;
+}
 
 function renderPartials(html, depth = 0) {
   if (depth > 10)
     throw new Error("[html-partials] Demasiados niveles de partials anidados.");
 
   return html.replace(INCLUDE_RE, (tag, attrs) => {
-    const data = Object.fromEntries(
-      [...attrs.matchAll(ATTR_RE)].map(([, key, value]) => [key, value]),
-    );
+    const data = leerAtributos(attrs);
     if (!data.src)
       throw new Error(`[html-partials] Falta el atributo src en: ${tag}`);
 

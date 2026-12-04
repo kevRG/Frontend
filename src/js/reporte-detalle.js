@@ -22,7 +22,7 @@ import {
 import { api } from './api.js';
 import { puedeEntrar } from './permisos.js';
 import { obtenerUsuario } from './sesion.js';
-import { aFecha, escapar, icono } from './utils.js';
+import { aFecha, escapar, icono, urlImagen } from './utils.js';
 
 const contenedor = document.querySelector('[data-detalle]');
 
@@ -42,7 +42,7 @@ const filasAsignaciones = (asignaciones, mapas) => {
       return `
       <tr>
         <td class="data-table__td">
-          ${tecnico ? `<a class="card__link" href="/tecnico-detalle.html?id=${tecnico.id}">${escapar(nombreTecnico(tecnico))}</a>` : '—'}
+          ${tecnico ? `<a class="card__link" href="/tecnico-detalle.html?id=${Number(tecnico.id)}">${escapar(nombreTecnico(tecnico))}</a>` : '—'}
           <span class="data-table__secondary">Asignado: ${escapar(fechaCorta(a.fechaAsignacion))}</span>
         </td>
         <td class="data-table__td">
@@ -65,8 +65,8 @@ const galeria = (evidencias) =>
         .map(
           (e) => `
         <figure class="evidence-grid__item">
-          <a href="${escapar(e.urlFotografia)}" target="_blank" rel="noopener">
-            <img class="evidence-grid__img" src="${escapar(e.urlFotografia)}" alt="${escapar(e.descripcion ?? 'Evidencia del reporte')}" loading="lazy" />
+          <a href="${escapar(urlImagen(e.urlFotografia))}" target="_blank" rel="noopener">
+            <img class="evidence-grid__img" src="${escapar(urlImagen(e.urlFotografia))}" alt="${escapar(e.descripcion ?? 'Evidencia del reporte')}" loading="lazy" />
           </a>
           <figcaption class="evidence-grid__caption">${escapar(e.descripcion ?? fechaCorta(e.fechaCarga))}</figcaption>
         </figure>`,
@@ -113,7 +113,7 @@ const render = ({ reporte: r, contexto, tuberia, asignaciones, evidencias, mapas
       </div>
       ${
         puedeGestionar
-          ? `<div class="page-header__actions"><a class="button" href="/reporte-form.html?id=${r.idReporte}">${icono('pencil', 'icon icon--sm')}<span>Editar reporte</span></a></div>`
+          ? `<div class="page-header__actions"><a class="button" href="/reporte-form.html?id=${Number(r.idReporte)}">${icono('pencil', 'icon icon--sm')}<span>Editar reporte</span></a></div>`
           : ''
       }
     </header>

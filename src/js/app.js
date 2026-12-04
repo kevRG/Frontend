@@ -407,7 +407,7 @@ export const ESTADOS_REPORTE = {
   Cerrado: 'neutral',
 };
 
-export const folioReporte = (id) => `#REP-${id}`;
+export const folioReporte = (id) => `#REP-${Number(id)}`;
 export const fechaDeReporte = (reporte) => aFecha(reporte.fechaReporte, reporte.horaReporte);
 export const pillPrioridad = (prioridad) => PRIORIDADES[prioridad]?.modificador ?? 'neutral';
 export const pillEstadoReporte = (estado) => ESTADOS_REPORTE[estado] ?? 'neutral';
