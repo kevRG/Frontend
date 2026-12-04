@@ -17,21 +17,23 @@ const estadoReserva = (porcentaje) => {
    -------------------------------------------------------------------------- */
 const renderMetricas = ({ litrosHoy, tendenciaLitros, reservaSegura, cuadrillas }) => {
   const lista = document.querySelector('[data-metricas]');
-  const reserva = estadoReserva(reservaSegura);
+  /* Los totales vienen del API: se convierten a número antes de insertarlos en el HTML. */
+  const reservaNumero = Number(reservaSegura) || 0;
+  const reserva = estadoReserva(reservaNumero);
 
   lista.innerHTML = `
     <li class="metric">
       <span class="metric__icon metric__icon--brand">${icono('droplet')}</span>
       <div class="metric__body">
-        <span class="metric__value">${formatoMillones.format(litrosHoy)}</span>
+        <span class="metric__value">${formatoMillones.format(Number(litrosHoy) || 0)}</span>
         <span class="metric__label">litros inyectados hoy</span>
       </div>
-      <span class="metric__trend">${tendenciaLitros}</span>
+      <span class="metric__trend">${escapar(tendenciaLitros)}</span>
     </li>
     <li class="metric">
       <span class="metric__icon metric__icon--success">${icono('database')}</span>
       <div class="metric__body">
-        <span class="metric__value">${reservaSegura}%</span>
+        <span class="metric__value">${reservaNumero}%</span>
         <span class="metric__label">depósitos en nivel seguro</span>
       </div>
       <span class="pill pill--${reserva.modificador} metric__pill">${reserva.texto}</span>
@@ -39,7 +41,7 @@ const renderMetricas = ({ litrosHoy, tendenciaLitros, reservaSegura, cuadrillas 
     <li class="metric">
       <span class="metric__icon metric__icon--warning">${icono('user-check')}</span>
       <div class="metric__body">
-        <span class="metric__value">${cuadrillas}</span>
+        <span class="metric__value">${Number(cuadrillas) || 0}</span>
         <span class="metric__label">cuadrillas en resolución</span>
       </div>
       <a class="metric__link" href="/login.html">

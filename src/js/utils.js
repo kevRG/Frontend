@@ -7,6 +7,15 @@ export const escapar = (texto) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 
+/**
+ * URL de una fotografía para usar en src o href. Solo acepta imágenes en base64 (data:image/...)
+ * o direcciones http(s); cualquier otra (por ejemplo javascript:) se cambia por '#'.
+ */
+export const urlImagen = (url) => {
+  const texto = String(url ?? '');
+  return /^(?:data:image\/(?:png|jpeg|gif|webp|svg\+xml)[;,]|https?:\/\/)/i.test(texto) ? texto : '#';
+};
+
 /** Ícono del sprite SVG. */
 export const icono = (nombre, clase = 'icon') =>
   `<svg class="${clase}" aria-hidden="true"><use href="#${nombre}" /></svg>`;

@@ -12,7 +12,7 @@ import {
   validarCampos,
 } from './app.js';
 import { api } from './api.js';
-import { escapar, icono } from './utils.js';
+import { escapar, icono, urlImagen } from './utils.js';
 
 const contenido = document.querySelector('[data-contenido]');
 const form = document.querySelector('[data-formulario]');
@@ -196,14 +196,14 @@ const renderFotos = () => {
   const actuales = evidenciasActuales.map(
     (e) => `
       <figure class="evidence-grid__item">
-        <img class="evidence-grid__img" src="${escapar(e.urlFotografia)}" alt="${escapar(e.descripcion ?? 'Evidencia guardada')}" />
+        <img class="evidence-grid__img" src="${escapar(urlImagen(e.urlFotografia))}" alt="${escapar(e.descripcion ?? 'Evidencia guardada')}" />
         <figcaption class="evidence-grid__caption">Guardada</figcaption>
       </figure>`,
   );
   const nuevas = fotosNuevas.map(
     (f, i) => `
       <figure class="evidence-grid__item">
-        <img class="evidence-grid__img" src="${f.urlFotografia}" alt="${escapar(f.descripcion)}" />
+        <img class="evidence-grid__img" src="${escapar(urlImagen(f.urlFotografia))}" alt="${escapar(f.descripcion)}" />
         <figcaption class="evidence-grid__caption">${escapar(f.descripcion)}</figcaption>
         <button class="evidence-grid__remove" type="button" data-quitar="${i}" aria-label="Quitar ${escapar(f.descripcion)}">${icono('x', 'icon icon--sm')}</button>
       </figure>`,
@@ -239,9 +239,16 @@ const agregarFotos = async (archivos) => {
   renderFotos();
 };
 
+/* agregarFotos ya muestra el error de cada archivo; esto cubre una falla inesperada. */
+const cargarFotos = (archivos) => {
+  agregarFotos(archivos).catch(() => {
+    errorFotos.textContent = 'No pudimos cargar las fotografías. Intenta de nuevo.';
+  });
+};
+
 const initFotos = () => {
   inputFotos.addEventListener('change', () => {
-    agregarFotos(inputFotos.files);
+    cargarFotos(inputFotos.files);
     inputFotos.value = '';
   });
   ['dragenter', 'dragover'].forEach((tipo) =>
@@ -253,7 +260,7 @@ const initFotos = () => {
   ['dragleave', 'drop'].forEach((tipo) => dropzone.addEventListener(tipo, () => dropzone.classList.remove('dropzone--over')));
   dropzone.addEventListener('drop', (e) => {
     e.preventDefault();
-    if (espacioFotos() > 0) agregarFotos(e.dataTransfer.files);
+    if (espacioFotos() > 0) cargarFotos(e.dataTransfer.files);
   });
   vistaFotos.addEventListener('click', (e) => {
     const boton = e.target.closest('[data-quitar]');
