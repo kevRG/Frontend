@@ -425,13 +425,13 @@ export const ESTADOS_REPORTE = {
 };
 
 export const folioReporte = (id) => `#REP-${id}`;
-export const fechaDeReporte = (reporte) => aFecha(reporte.fecha_reporte, reporte.hora_reporte);
+export const fechaDeReporte = (reporte) => aFecha(reporte.fechaReporte, reporte.horaReporte);
 export const pillPrioridad = (prioridad) => PRIORIDADES[prioridad]?.modificador ?? 'neutral';
 export const pillEstadoReporte = (estado) => ESTADOS_REPORTE[estado] ?? 'neutral';
 
 /** Orden de la bandeja: por prioridad y, dentro de cada una, el más reciente primero. */
 export const ordenPorPrioridad = (a, b) =>
-  (PRIORIDADES[a.nivel_prioridad]?.orden ?? 9) - (PRIORIDADES[b.nivel_prioridad]?.orden ?? 9) ||
+  (PRIORIDADES[a.nivelPrioridad]?.orden ?? 9) - (PRIORIDADES[b.nivelPrioridad]?.orden ?? 9) ||
   fechaDeReporte(b) - fechaDeReporte(a);
 
 /** "Hoy, 09:42", "Ayer, 18:05" o "12 nov, 08:40". */
@@ -446,40 +446,37 @@ export const fechaCortaReporte = (fecha) => {
 
 /** Dirección de una vivienda: "Priv. Norte 8 int. B". */
 export const direccionVivienda = (v) =>
-  v ? `${v.calle} ${v.numero_exterior}${v.numero_interior ? ` int. ${v.numero_interior}` : ''}` : '';
+  v ? `${v.calle} ${v.numeroExterior}${v.numeroInterior ? ` int. ${v.numeroInterior}` : ''}` : '';
 
 /**
  * Mapas para resolver los JOIN de un reporte:
- * reporte → vivienda → colonia, y vivienda → ciudadano → usuario.
+ * reporte → vivienda → colonia, y reporte → ciudadano (que ya trae nombre, correo y teléfono).
  */
-export const mapasReporte = ({ viviendas = [], colonias = [], ciudadanos = [], usuarios = [], categorias = [], tecnicos = [] }) => ({
-  vivienda: new Map(viviendas.map((v) => [v.id_vivienda, v])),
-  colonia: new Map(colonias.map((c) => [c.id_colonia, c])),
-  ciudadano: new Map(ciudadanos.map((c) => [c.id_ciudadano, c])),
-  usuario: new Map(usuarios.map((u) => [u.id_usuario, u])),
-  categoria: new Map(categorias.map((c) => [c.id_categoria, c])),
-  tecnico: new Map(tecnicos.map((t) => [t.id_tecnico, t])),
+export const mapasReporte = ({ viviendas = [], colonias = [], ciudadanos = [], categorias = [], tecnicos = [] }) => ({
+  vivienda: new Map(viviendas.map((v) => [v.idVivienda, v])),
+  colonia: new Map(colonias.map((c) => [c.idColonia, c])),
+  ciudadano: new Map(ciudadanos.map((c) => [c.idCiudadano, c])),
+  categoria: new Map(categorias.map((c) => [c.idCategoria, c])),
+  tecnico: new Map(tecnicos.map((t) => [t.id, t])),
 });
 
 export const contextoReporte = (reporte, mapas) => {
-  const vivienda = mapas.vivienda.get(reporte.id_vivienda) ?? null;
-  const ciudadano = vivienda ? (mapas.ciudadano.get(vivienda.id_ciudadano) ?? null) : null;
+  const vivienda = mapas.vivienda.get(reporte.idVivienda) ?? null;
   return {
     vivienda,
-    colonia: vivienda ? (mapas.colonia.get(vivienda.id_colonia) ?? null) : null,
-    ciudadano,
-    usuario: ciudadano ? (mapas.usuario.get(ciudadano.id_usuario) ?? null) : null,
-    categoria: mapas.categoria.get(reporte.id_categoria) ?? null,
+    colonia: vivienda ? (mapas.colonia.get(vivienda.idColonia) ?? null) : null,
+    ciudadano: mapas.ciudadano.get(reporte.idCiudadano ?? vivienda?.idCiudadano) ?? null,
+    categoria: mapas.categoria.get(reporte.idCategoria) ?? null,
   };
 };
 
 /** Técnico responsable: el de la asignación más reciente del reporte (null si no tiene). */
 export const responsableReporte = (idReporte, asignaciones, mapas) => {
   const ultima = asignaciones
-    .filter((a) => a.id_reporte === idReporte)
-    .sort((a, b) => aFecha(b.fecha_asignacion) - aFecha(a.fecha_asignacion))[0];
-  return ultima ? (mapas.tecnico.get(ultima.id_tecnico) ?? null) : null;
+    .filter((a) => a.idReporte === idReporte)
+    .sort((a, b) => aFecha(b.fechaAsignacion) - aFecha(a.fechaAsignacion))[0];
+  return ultima ? (mapas.tecnico.get(ultima.idTecnico) ?? null) : null;
 };
 
-/** Nombre corto del técnico (nombre y apellido paterno, que vienen de Usuarios por JOIN). */
-export const nombreTecnico = (t) => (t ? `${t.nombre} ${t.apellido_paterno}` : '');
+/** Nombre del técnico (nombre y apellidos, que la API trae de usuarios por JOIN). */
+export const nombreTecnico = (t) => (t ? `${t.nombre} ${t.apellidos}` : '');

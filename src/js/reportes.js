@@ -5,22 +5,16 @@ import {
   fechaDeReporte,
   folioReporte,
   iniciarPanel,
+  listaOpcional,
   llenarSelect,
   mapasReporte,
+  obtenerCatalogos,
   nombreTecnico,
   pillEstadoReporte,
   pillPrioridad,
   responsableReporte,
 } from './app.js';
-import {
-  obtenerAsignaciones,
-  obtenerCatalogos,
-  obtenerCategoriasProblemas,
-  obtenerColonias,
-  obtenerReportes,
-  obtenerTecnicos,
-  obtenerViviendas,
-} from './datos.js';
+import { api } from './api.js';
 import { puedeEntrar } from './permisos.js';
 import { obtenerUsuario } from './sesion.js';
 import { escapar, icono, normalizar } from './utils.js';
@@ -39,19 +33,19 @@ const filtroEstado = document.querySelector('[data-filtro-estado]');
 let filas = [];
 
 const fila = ({ reporte: r, categoria, colonia, responsable }) => {
-  const folio = folioReporte(r.id_reporte);
+  const folio = folioReporte(r.idReporte);
   return `
-    <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${r.id_reporte}" aria-label="Reporte ${escapar(folio)}">
+    <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${r.idReporte}" aria-label="Reporte ${escapar(folio)}">
       <td class="report-table__cell" data-label="Folio / fecha">
         <span class="report-table__primary">${escapar(folio)}</span>
         <span class="report-table__secondary">${escapar(fechaCortaReporte(fechaDeReporte(r)))}</span>
       </td>
-      <td class="report-table__cell" data-label="Incidencia"><span class="report-table__primary">${escapar(categoria?.nombre_categoria ?? r.titulo)}</span></td>
+      <td class="report-table__cell" data-label="Incidencia"><span class="report-table__primary">${escapar(categoria?.nombreCategoria ?? r.titulo)}</span></td>
       <td class="report-table__cell" data-label="Ubicación">
         <span class="report-table__primary">${escapar(r.ubicacion)}</span>
-        <span class="report-table__secondary">${escapar(colonia?.nombre_colonia ?? '')}</span>
+        <span class="report-table__secondary">${escapar(colonia?.nombreColonia ?? '')}</span>
       </td>
-      <td class="report-table__cell" data-label="Prioridad"><span class="pill pill--${pillPrioridad(r.nivel_prioridad)}">${escapar(r.nivel_prioridad)}</span></td>
+      <td class="report-table__cell" data-label="Prioridad"><span class="pill pill--${pillPrioridad(r.nivelPrioridad)}">${escapar(r.nivelPrioridad)}</span></td>
       <td class="report-table__cell" data-label="Responsable"><span class="report-table__primary">${escapar(responsable ? nombreTecnico(responsable) : '—')}</span></td>
       <td class="report-table__cell" data-label="Estado"><span class="pill pill--${pillEstadoReporte(r.estado)}">${escapar(r.estado)}</span></td>
       <td class="report-table__cell"><span class="report-table__action">${icono('chevron-right')}</span></td>
@@ -62,8 +56,8 @@ const renderLista = () => {
   const texto = normalizar(filtroTexto.value.trim());
   const visibles = filas.filter(({ reporte: r, busqueda }) => {
     if (texto && !busqueda.includes(texto)) return false;
-    if (filtroCategoria.value && r.id_categoria !== Number(filtroCategoria.value)) return false;
-    if (filtroPrioridad.value && r.nivel_prioridad !== filtroPrioridad.value) return false;
+    if (filtroCategoria.value && r.idCategoria !== Number(filtroCategoria.value)) return false;
+    if (filtroPrioridad.value && r.nivelPrioridad !== filtroPrioridad.value) return false;
     return !filtroEstado.value || r.estado === filtroEstado.value;
   });
 
@@ -102,13 +96,13 @@ const iniciar = async () => {
   document.querySelector('[data-solo-gestion]').hidden = !puedeEntrar('reporte-form', obtenerUsuario()?.role);
 
   const [reportes, catalogos, categorias, viviendas, colonias, asignaciones, tecnicos] = await Promise.all([
-    obtenerReportes(),
+    listaOpcional(api.get('/api/reportes')),
     obtenerCatalogos(),
-    obtenerCategoriasProblemas(),
-    obtenerViviendas(),
-    obtenerColonias(),
-    obtenerAsignaciones(),
-    obtenerTecnicos(),
+    listaOpcional(api.get('/api/categorias')),
+    listaOpcional(api.get('/api/viviendas')),
+    listaOpcional(api.get('/api/colonias')),
+    listaOpcional(api.get('/api/asignaciones')),
+    listaOpcional(api.get('/api/tecnicos')),
   ]);
 
   const mapas = mapasReporte({ viviendas, colonias, categorias, tecnicos });
@@ -116,18 +110,18 @@ const iniciar = async () => {
     .sort((a, b) => fechaDeReporte(b) - fechaDeReporte(a))
     .map((reporte) => {
       const { categoria, colonia } = contextoReporte(reporte, mapas);
-      const responsable = responsableReporte(reporte.id_reporte, asignaciones, mapas);
+      const responsable = responsableReporte(reporte.idReporte, asignaciones, mapas);
       const busqueda = normalizar(
-        [folioReporte(reporte.id_reporte), `REP-${reporte.id_reporte}`, reporte.titulo, reporte.ubicacion, colonia?.nombre_colonia]
+        [folioReporte(reporte.idReporte), `REP-${reporte.idReporte}`, reporte.titulo, reporte.ubicacion, colonia?.nombreColonia]
           .filter(Boolean)
           .join(' '),
       );
       return { reporte, categoria, colonia, responsable, busqueda };
     });
 
-  llenarSelect(filtroCategoria, categorias.map((c) => ({ texto: c.nombre_categoria, valor: c.id_categoria })), 'Categoría');
+  llenarSelect(filtroCategoria, categorias.map((c) => ({ texto: c.nombreCategoria, valor: c.idCategoria })), 'Categoría');
   llenarSelect(filtroPrioridad, catalogos.prioridades.map((p) => ({ texto: p, valor: p })), 'Prioridad');
-  llenarSelect(filtroEstado, catalogos.estados_reporte.map((e) => ({ texto: e, valor: e })), 'Estado');
+  llenarSelect(filtroEstado, catalogos.estadosReporte.map((e) => ({ texto: e, valor: e })), 'Estado');
 
   renderResumen(reportes);
   renderLista();

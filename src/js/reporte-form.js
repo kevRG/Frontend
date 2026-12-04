@@ -5,21 +5,13 @@ import {
   folioReporte,
   leerIdDeUrl,
   limpiarAlEditar,
+  listaOpcional,
   llenarSelect,
   mostrarNoEncontrado,
   setErrorCampo,
   validarCampos,
 } from './app.js';
-import {
-  actualizarReporte,
-  crearReporte,
-  obtenerCategoriasProblemas,
-  obtenerCiudadanos,
-  obtenerColonias,
-  obtenerEvidencias,
-  obtenerReporte,
-  obtenerViviendas,
-} from './datos.js';
+import { api } from './api.js';
 import { escapar, icono } from './utils.js';
 
 const contenido = document.querySelector('[data-contenido]');
@@ -78,8 +70,8 @@ const gravedadElegida = () => form.querySelector('input[name="nivel_prioridad"]:
    Ubicación: la colonia filtra las viviendas registradas (reporte → vivienda → colonia)
    -------------------------------------------------------------------------- */
 const nombreCiudadano = (v) => {
-  const c = ciudadanoPorId.get(v.id_ciudadano);
-  return c ? `${c.nombre} ${c.apellido_paterno}` : 'Sin ciudadano registrado';
+  const c = ciudadanoPorId.get(v.idCiudadano);
+  return c ? c.nombreCompleto : 'Sin ciudadano registrado';
 };
 
 /* Enlace "Registrar vivienda": abre el formulario de vivienda y, al guardar, regresa aquí con ella elegida.
@@ -131,21 +123,23 @@ const leerBorrador = () => {
 const llenarViviendas = () => {
   const idColonia = Number(campos.id_colonia.value);
   const opciones = viviendas
-    .filter((v) => v.id_colonia === idColonia)
-    .map((v) => ({ texto: `${direccionVivienda(v)} · ${nombreCiudadano(v)}`, valor: v.id_vivienda }));
+    .filter((v) => v.idColonia === idColonia)
+    .map((v) => ({ texto: `${direccionVivienda(v)} · ${nombreCiudadano(v)}`, valor: v.idVivienda }));
   llenarSelect(campos.id_vivienda, opciones, idColonia ? 'Seleccionar vivienda' : 'Primero elige la colonia');
   campos.id_vivienda.disabled = !idColonia;
   actualizarEnlaceVivienda();
   mostrarVivienda();
 };
 
+const viviendaElegida = () => viviendas.find((v) => v.idVivienda === Number(campos.id_vivienda.value));
+
 const mostrarVivienda = () => {
   const hint = form.querySelector('[data-hint-id_vivienda]');
-  const vivienda = viviendas.find((v) => v.id_vivienda === Number(campos.id_vivienda.value));
+  const vivienda = viviendaElegida();
   const idColonia = Number(campos.id_colonia.value);
-  const sinViviendas = idColonia && !viviendas.some((v) => v.id_colonia === idColonia);
+  const sinViviendas = idColonia && !viviendas.some((v) => v.idColonia === idColonia);
   hint.textContent = vivienda
-    ? `Reporta: ${nombreCiudadano(vivienda)} · ${vivienda.tipo_vivienda}, ${vivienda.numero_habitantes} habitantes`
+    ? `Reporta: ${nombreCiudadano(vivienda)} · ${vivienda.tipoVivienda}, ${vivienda.numeroHabitantes} habitantes`
     : sinViviendas
       ? 'Esta colonia todavía no tiene viviendas registradas. Regístrala para continuar.'
       : 'La vivienda desde la que se levanta el reporte; de ella salen el ciudadano y la colonia.';
@@ -202,14 +196,14 @@ const renderFotos = () => {
   const actuales = evidenciasActuales.map(
     (e) => `
       <figure class="evidence-grid__item">
-        <img class="evidence-grid__img" src="${escapar(e.url_fotografia)}" alt="${escapar(e.descripcion ?? 'Evidencia guardada')}" />
+        <img class="evidence-grid__img" src="${escapar(e.urlFotografia)}" alt="${escapar(e.descripcion ?? 'Evidencia guardada')}" />
         <figcaption class="evidence-grid__caption">Guardada</figcaption>
       </figure>`,
   );
   const nuevas = fotosNuevas.map(
     (f, i) => `
       <figure class="evidence-grid__item">
-        <img class="evidence-grid__img" src="${f.url_fotografia}" alt="${escapar(f.descripcion)}" />
+        <img class="evidence-grid__img" src="${f.urlFotografia}" alt="${escapar(f.descripcion)}" />
         <figcaption class="evidence-grid__caption">${escapar(f.descripcion)}</figcaption>
         <button class="evidence-grid__remove" type="button" data-quitar="${i}" aria-label="Quitar ${escapar(f.descripcion)}">${icono('x', 'icon icon--sm')}</button>
       </figure>`,
@@ -237,7 +231,7 @@ const agregarFotos = async (archivos) => {
       continue;
     }
     try {
-      fotosNuevas.push({ url_fotografia: await leerImagen(archivo), descripcion: archivo.name.replace(/\.[^.]+$/, '') });
+      fotosNuevas.push({ urlFotografia: await leerImagen(archivo), descripcion: archivo.name.replace(/\.[^.]+$/, '') });
     } catch (error) {
       errorFotos.textContent = error.message;
     }
@@ -278,7 +272,12 @@ const reglas = {
   id_colonia: (v) => (!v ? 'Selecciona la colonia.' : ''),
   calle: (v) => (!v ? 'Escribe la calle.' : v.length > 200 ? 'Máximo 200 caracteres.' : ''),
   numero: (v) => (!v ? 'Escribe el número.' : v.length > 20 ? 'Máximo 20 caracteres.' : ''),
-  id_vivienda: (v) => (!v ? 'Selecciona la vivienda desde la que se reporta.' : ''),
+  id_vivienda: (v) =>
+    !v
+      ? 'Selecciona la vivienda desde la que se reporta.'
+      : !viviendaElegida()?.idCiudadano
+        ? 'Esta vivienda no tiene un ciudadano registrado.'
+        : '',
   descripcion: (v) =>
     !v ? 'Describe lo que observas.' : v.length < 10 ? 'Agrega un poco más de detalle (mínimo 10 caracteres).' : '',
 };
@@ -290,8 +289,8 @@ const validarGravedad = () => {
 };
 
 const modoEdicion = (reporte) => {
-  const folio = folioReporte(reporte.id_reporte);
-  const destino = `/reporte-detalle.html?id=${reporte.id_reporte}`;
+  const folio = folioReporte(reporte.idReporte);
+  const destino = `/reporte-detalle.html?id=${reporte.idReporte}`;
   document.querySelector('[data-eyebrow]').textContent = `Reporte · ${folio}`;
   document.querySelector('[data-titulo]').textContent = 'Editar reporte';
   document.title = `Editar ${folio} · AguaAlerta`;
@@ -300,29 +299,50 @@ const modoEdicion = (reporte) => {
 };
 
 const cargarValores = (reporte) => {
-  const vivienda = viviendas.find((v) => v.id_vivienda === reporte.id_vivienda);
+  const vivienda = viviendas.find((v) => v.idVivienda === reporte.idVivienda);
   const { calle, numero } = separarUbicacion(reporte.ubicacion);
-  campos.id_categoria.value = reporte.id_categoria;
-  campos.id_colonia.value = vivienda?.id_colonia ?? '';
+  campos.id_categoria.value = reporte.idCategoria;
+  campos.id_colonia.value = vivienda?.idColonia ?? '';
   llenarViviendas();
-  campos.id_vivienda.value = reporte.id_vivienda;
+  campos.id_vivienda.value = reporte.idVivienda;
   campos.calle.value = calle;
   campos.numero.value = numero;
   campos.descripcion.value = reporte.descripcion;
-  const radio = form.querySelector(`input[name="nivel_prioridad"][value="${reporte.nivel_prioridad}"]`);
+  const radio = form.querySelector(`input[name="nivel_prioridad"][value="${reporte.nivelPrioridad}"]`);
   if (radio) radio.checked = true;
   mostrarVivienda();
+};
+
+/* Id del reporte ya creado: si una foto falla y se vuelve a enviar, se edita en vez de crear otro. */
+let idCreado = null;
+
+/** Crea o edita el reporte y sube las fotografías nuevas (POST /api/reportes/{id}/evidencias). Regresa su id. */
+const guardarReporte = async (datos) => {
+  const id = idReporteActual ?? idCreado;
+  const guardado = id ? await api.put(`/api/reportes/${id}`, datos) : await api.post('/api/reportes', datos);
+  if (!id) idCreado = guardado.idReporte;
+  while (fotosNuevas.length) {
+    const evidencia = await api.post(`/api/reportes/${guardado.idReporte}/evidencias`, fotosNuevas[0]);
+    fotosNuevas.shift();
+    evidenciasActuales.push(evidencia);
+  }
+  return guardado.idReporte;
 };
 
 const iniciar = async () => {
   const id = leerIdDeUrl();
   const [categorias, colonias, listaViviendas, ciudadanos, reporte, evidencias] = await Promise.all([
-    obtenerCategoriasProblemas(),
-    obtenerColonias(),
-    obtenerViviendas(),
-    obtenerCiudadanos(),
-    id ? obtenerReporte(id) : null,
-    id ? obtenerEvidencias(id) : [],
+    listaOpcional(api.get('/api/categorias')),
+    listaOpcional(api.get('/api/colonias')),
+    listaOpcional(api.get('/api/viviendas')),
+    listaOpcional(api.get('/api/ciudadanos')),
+    id
+      ? api.get(`/api/reportes/${id}`).catch((error) => {
+          if (error.status === 404) return null;
+          throw error;
+        })
+      : null,
+    id ? listaOpcional(api.get(`/api/evidencias?idReporte=${id}`)) : [],
   ]);
 
   if (new URLSearchParams(window.location.search).has('id') && !reporte) {
@@ -336,20 +356,20 @@ const iniciar = async () => {
   }
 
   viviendas = listaViviendas;
-  ciudadanoPorId = new Map(ciudadanos.map((c) => [c.id_ciudadano, c]));
+  ciudadanoPorId = new Map(ciudadanos.map((c) => [c.idCiudadano, c]));
   evidenciasActuales = evidencias;
 
   const activas = categorias.filter((c) => c.estado === 'activa');
-  llenarSelect(campos.id_categoria, activas.map((c) => ({ texto: c.nombre_categoria, valor: c.id_categoria })), 'Selecciona una categoría');
+  llenarSelect(campos.id_categoria, activas.map((c) => ({ texto: c.nombreCategoria, valor: c.idCategoria })), 'Selecciona una categoría');
   llenarSelect(
     campos.id_colonia,
-    colonias.filter((c) => c.estado === 'activa').map((c) => ({ texto: c.nombre_colonia, valor: c.id_colonia })),
+    colonias.filter((c) => c.estado === 'activa').map((c) => ({ texto: c.nombreColonia, valor: c.idColonia })),
     'Selecciona la colonia',
   );
   renderGravedades(reporte ? ['Baja', 'Media', 'Alta', 'Crítica'] : ['Baja', 'Media', 'Alta']);
   llenarViviendas();
 
-  idReporteActual = reporte?.id_reporte ?? null;
+  idReporteActual = reporte?.idReporte ?? null;
   if (reporte) {
     modoEdicion(reporte);
     cargarValores(reporte);
@@ -357,7 +377,7 @@ const iniciar = async () => {
 
   /* Regreso desde "Registrar vivienda": se recupera el borrador y se elige la vivienda nueva. */
   const idViviendaNueva = Number(new URLSearchParams(window.location.search).get('vivienda'));
-  const viviendaNueva = viviendas.find((v) => v.id_vivienda === idViviendaNueva);
+  const viviendaNueva = viviendas.find((v) => v.idVivienda === idViviendaNueva);
   if (viviendaNueva) {
     const borrador = leerBorrador();
     if (borrador) {
@@ -366,13 +386,13 @@ const iniciar = async () => {
       campos.descripcion.value = borrador.descripcion;
       fotosNuevas.push(...(borrador.fotos ?? []).slice(0, Math.max(0, MAX_FOTOS - evidenciasActuales.length)));
     }
-    campos.id_colonia.value = viviendaNueva.id_colonia;
+    campos.id_colonia.value = viviendaNueva.idColonia;
     llenarViviendas();
-    campos.id_vivienda.value = viviendaNueva.id_vivienda;
+    campos.id_vivienda.value = viviendaNueva.idVivienda;
     mostrarVivienda();
-    const mismaColonia = borrador && Number(borrador.id_colonia) === viviendaNueva.id_colonia;
+    const mismaColonia = borrador && Number(borrador.id_colonia) === viviendaNueva.idColonia;
     campos.calle.value = mismaColonia && borrador.calle ? borrador.calle : viviendaNueva.calle;
-    campos.numero.value = mismaColonia && borrador.numero ? borrador.numero : viviendaNueva.numero_exterior;
+    campos.numero.value = mismaColonia && borrador.numero ? borrador.numero : viviendaNueva.numeroExterior;
   }
   actualizarEnlaceVivienda();
   enlaceVivienda.addEventListener('click', guardarBorrador);
@@ -381,10 +401,10 @@ const iniciar = async () => {
   campos.id_colonia.addEventListener('change', llenarViviendas);
   campos.id_vivienda.addEventListener('change', () => {
     mostrarVivienda();
-    const vivienda = viviendas.find((v) => v.id_vivienda === Number(campos.id_vivienda.value));
+    const vivienda = viviendaElegida();
     if (vivienda && !campos.calle.value.trim() && !campos.numero.value.trim()) {
       campos.calle.value = vivienda.calle;
-      campos.numero.value = vivienda.numero_exterior;
+      campos.numero.value = vivienda.numeroExterior;
       setErrorCampo(campos.calle, '');
       setErrorCampo(campos.numero, '');
     }
@@ -412,23 +432,27 @@ const iniciar = async () => {
     }
 
     const calle = campos.calle.value.trim();
-    const categoria = activas.find((c) => c.id_categoria === Number(campos.id_categoria.value));
+    const ubicacion = unirUbicacion(calle, campos.numero.value.trim());
+    const categoria = activas.find((c) => c.idCategoria === Number(campos.id_categoria.value));
     const datos = {
-      id_categoria: campos.id_categoria.value,
-      id_vivienda: campos.id_vivienda.value,
-      nivel_prioridad: gravedadElegida(),
-      descripcion: campos.descripcion.value,
-      ubicacion: unirUbicacion(calle, campos.numero.value.trim()),
+      /* El ciudadano sale de la vivienda; la tubería y la fotografía se conservan al editar. */
+      idCiudadano: viviendaElegida().idCiudadano,
+      idCategoria: Number(campos.id_categoria.value),
+      idVivienda: Number(campos.id_vivienda.value),
+      idTuberia: reporte?.idTuberia ?? null,
+      nivelPrioridad: gravedadElegida(),
+      descripcion: campos.descripcion.value.trim(),
+      ubicacion,
+      fotografia: reporte?.fotografia ?? null,
       /* reporte.titulo es obligatorio; se arma con la categoría y la calle. */
-      titulo: reporte?.titulo ?? `${categoria.nombre_categoria} en ${unirUbicacion(calle, campos.numero.value.trim())}`.slice(0, 150),
+      titulo: reporte?.titulo ?? `${categoria.nombreCategoria} en ${ubicacion}`.slice(0, 150),
     };
 
     try {
-      const guardado = await conCarga(guardar, reporte ? 'Guardando…' : 'Enviando…', () =>
-        reporte ? actualizarReporte(reporte.id_reporte, datos, fotosNuevas) : crearReporte(datos, fotosNuevas),
-      );
-      window.location.href = `/reporte-detalle.html?id=${guardado.id_reporte}`;
+      const idGuardado = await conCarga(guardar, reporte ? 'Guardando…' : 'Enviando…', () => guardarReporte(datos));
+      window.location.href = `/reporte-detalle.html?id=${idGuardado}`;
     } catch (error) {
+      renderFotos(); /* las fotos que sí se subieron ya aparecen como guardadas */
       alerta.textContent = error.message || 'No pudimos guardar el reporte. Intenta de nuevo.';
       alerta.hidden = false;
       alerta.scrollIntoView({ block: 'center' });
