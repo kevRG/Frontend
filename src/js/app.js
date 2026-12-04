@@ -33,10 +33,6 @@ export const formatoFechaHora = new Intl.DateTimeFormat('es-MX', {
   hour12: false,
 });
 
-/** Nombre completo de una persona de la tabla Usuarios: nombre + apellido paterno + apellido materno. */
-export const nombreCompleto = (u) =>
-  u ? [u.nombre, u.apellido_paterno, u.apellido_materno].filter(Boolean).join(' ') : '';
-
 export const iniciales = (nombre) =>
   String(nombre ?? '')
     .split(/\s+/)
@@ -393,19 +389,6 @@ const PILL_ROL = { administrador: 'success', tecnico: 'warning', ciudadano: 'neu
 
 export const pillRol = (nombreRol) => PILL_ROL[nombreRol] ?? 'neutral';
 
-/** Roles de cada usuario: Map(id_usuario → [Rol, ...]); el interno va primero. */
-export const rolesPorUsuario = (usuarioRoles, roles) => {
-  const rolPorId = new Map(roles.map((r) => [r.id_rol, r]));
-  const mapa = new Map();
-  usuarioRoles.forEach((ur) => {
-    const rol = rolPorId.get(ur.id_rol);
-    if (!rol) return;
-    mapa.set(ur.id_usuario, [...(mapa.get(ur.id_usuario) ?? []), rol]);
-  });
-  mapa.forEach((lista) => lista.sort((a, b) => a.id_rol - b.id_rol));
-  return mapa;
-};
-
 /* --------------------------------------------------------------------------
    Reportes: folio, colores de prioridad y estado, y datos que salen por JOIN
    -------------------------------------------------------------------------- */
@@ -428,11 +411,6 @@ export const folioReporte = (id) => `#REP-${id}`;
 export const fechaDeReporte = (reporte) => aFecha(reporte.fechaReporte, reporte.horaReporte);
 export const pillPrioridad = (prioridad) => PRIORIDADES[prioridad]?.modificador ?? 'neutral';
 export const pillEstadoReporte = (estado) => ESTADOS_REPORTE[estado] ?? 'neutral';
-
-/** Orden de la bandeja: por prioridad y, dentro de cada una, el más reciente primero. */
-export const ordenPorPrioridad = (a, b) =>
-  (PRIORIDADES[a.nivelPrioridad]?.orden ?? 9) - (PRIORIDADES[b.nivelPrioridad]?.orden ?? 9) ||
-  fechaDeReporte(b) - fechaDeReporte(a);
 
 /** "Hoy, 09:42", "Ayer, 18:05" o "12 nov, 08:40". */
 export const fechaCortaReporte = (fecha) => {
