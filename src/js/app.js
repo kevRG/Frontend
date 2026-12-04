@@ -376,9 +376,9 @@ export const ESTADOS_ASIGNACION_ACTIVOS = ['En camino', 'En sitio'];
 /** Pill de disponibilidad: si atiende un reporte, lo muestra. */
 export const disponibilidadTecnico = (tecnico, asignaciones) => {
   const activa = asignaciones.find(
-    (a) => a.id_tecnico === tecnico.id_tecnico && ESTADOS_ASIGNACION_ACTIVOS.includes(a.estado),
+    (a) => a.idTecnico === tecnico.id && ESTADOS_ASIGNACION_ACTIVOS.includes(a.estado),
   );
-  if (activa) return { texto: `Atendiendo #REP-${activa.id_reporte}`, pill: 'warning' };
+  if (activa) return { texto: `Atendiendo #REP-${activa.idReporte}`, pill: 'warning' };
   if (tecnico.disponibilidad === 'Disponible') return { texto: 'Disponible', pill: 'success' };
   if (tecnico.disponibilidad === 'En servicio') return { texto: 'En servicio', pill: 'warning' };
   return { texto: tecnico.disponibilidad, pill: 'neutral' };
@@ -386,10 +386,10 @@ export const disponibilidadTecnico = (tecnico, asignaciones) => {
 
 /** Resueltas en los últimos 30 días y efectividad (concluidas / asignadas). */
 export const rendimientoTecnico = (idTecnico, asignaciones) => {
-  const propias = asignaciones.filter((a) => a.id_tecnico === idTecnico);
+  const propias = asignaciones.filter((a) => a.idTecnico === idTecnico);
   const concluidas = propias.filter((a) => a.estado === 'Concluida');
   const hace30 = Date.now() - 30 * 86_400_000;
-  const resueltasMes = concluidas.filter((a) => a.fecha_termino && aFecha(a.fecha_termino).getTime() >= hace30).length;
+  const resueltasMes = concluidas.filter((a) => a.fechaTermino && new Date(a.fechaTermino).getTime() >= hace30).length;
   const efectividad = propias.length ? Math.round((concluidas.length / propias.length) * 100) : null;
   return { total: propias.length, concluidas: concluidas.length, resueltasMes, efectividad };
 };
