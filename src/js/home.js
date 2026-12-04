@@ -135,7 +135,7 @@ const renderMapa = ({ incidencias, depositosCriticos, colonias, coloniaDeReporte
     .map(({ reporte, colonia }) => ({
       tipo: 'incident',
       ...proyectar(colonia),
-      titulo: `#REP-${reporte.idReporte} · ${reporte.titulo} · ${colonia.nombreColonia}`,
+      titulo: `#REP-${Number(reporte.idReporte)} · ${reporte.titulo} · ${colonia.nombreColonia}`,
     }));
 
   const marcadoresDepositos = depositosCriticos
@@ -178,7 +178,7 @@ const renderTanques = ({ depositos, sensores, mediciones }) => {
       const nivel = porcentajeDeposito(d);
       return `
       <li>
-        <a class="tank" href="/deposito-detalle.html?id=${d.id}">
+        <a class="tank" href="/deposito-detalle.html?id=${Number(d.id)}">
         <span class="tank__gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${nivel}" aria-label="Nivel de ${escapar(d.nombreDeposito)}">
           <span class="tank__fill tank__fill--${nivelDeposito(nivel).clave}" style="--level: ${nivel}%"></span>
         </span>
@@ -188,7 +188,7 @@ const renderTanques = ({ depositos, sensores, mediciones }) => {
         </div>
         <div class="tank__data">
           <span class="tank__percent">${nivel}%</span>
-          <span class="tank__liters">${formatoLitros.format(d.nivelActualLitros ?? 0)} L</span>
+          <span class="tank__liters">${formatoLitros.format(Number(d.nivelActualLitros ?? 0))} L</span>
         </div>
         </a>
       </li>`;
@@ -218,13 +218,13 @@ const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
 
   cuerpo.innerHTML = visibles
     .map((r) => {
-      const folio = `#REP-${r.idReporte}`;
+      const folio = `#REP-${Number(r.idReporte)}`;
       const prioridad = PRIORIDADES[r.nivelPrioridad]?.modificador ?? 'neutral';
       const estado = ESTADOS_REPORTE[r.estado] ?? 'neutral';
       const categoria = categoriaPorId.get(r.idCategoria)?.nombreCategoria ?? r.titulo;
       const colonia = coloniaDeReporte(r)?.nombreColonia ?? '';
       return `
-      <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${r.idReporte}" aria-label="Reporte ${escapar(folio)}">
+      <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${Number(r.idReporte)}" aria-label="Reporte ${escapar(folio)}">
         <td class="report-table__cell" data-label="Folio / fecha">
           <span class="report-table__primary">${escapar(folio)}</span>
           <span class="report-table__secondary">${escapar(formatoFechaCorta(fechaReporte(r)))}</span>
