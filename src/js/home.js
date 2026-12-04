@@ -1,17 +1,7 @@
 import './main.js';
 import { api } from './api.js';
-import { ESTADOS_REPORTE, PRIORIDADES, formatoLitros, iniciarPanel, nivelDeposito } from './app.js';
-import {
-  obtenerAsignaciones,
-  obtenerCategoriasProblemas,
-  obtenerColonias,
-  obtenerDepositos,
-  obtenerMediciones,
-  obtenerReportes,
-  obtenerSensores,
-  obtenerViviendas,
-} from './datos.js';
-import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, mismoDia, porcentajeLlenado, variacion } from './utils.js';
+import { ESTADOS_REPORTE, PRIORIDADES, formatoLitros, iniciarPanel, listaOpcional, nivelDeposito } from './app.js';
+import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, mismoDia, porcentajeDeposito, variacion } from './utils.js';
 
 /* --------------------------------------------------------------------------
    Configuración de la vista
@@ -35,7 +25,7 @@ const proyectar = ({ latitud, longitud }) => ({
   y: Math.round(((MAPA.latMax - latitud) / (MAPA.latMax - MAPA.latMin)) * MAPA.alto),
 });
 
-const fechaReporte = (reporte) => aFecha(reporte.fecha_reporte, reporte.hora_reporte);
+const fechaReporte = (reporte) => aFecha(reporte.fechaReporte, reporte.horaReporte);
 
 const formatoFechaCorta = (fecha) => {
   const hora = fecha.toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -51,12 +41,12 @@ const formatoDuracion = (minutos) => `${Math.floor(minutos / 60)}h ${String(Math
 const promedioCierre = (asignaciones, desdeDias, hastaDias) => {
   const ahora = Date.now();
   const duraciones = asignaciones
-    .filter((a) => a.estado === 'Concluida' && a.fecha_termino)
+    .filter((a) => a.estado === 'Concluida' && a.fechaTermino)
     .filter((a) => {
-      const dias = (ahora - aFecha(a.fecha_termino)) / 86_400_000;
+      const dias = (ahora - aFecha(a.fechaTermino)) / 86_400_000;
       return dias >= desdeDias && dias < hastaDias;
     })
-    .map((a) => (aFecha(a.fecha_termino) - aFecha(a.fecha_asignacion)) / 60_000);
+    .map((a) => (aFecha(a.fechaTermino) - aFecha(a.fechaAsignacion)) / 60_000);
   return duraciones.length ? duraciones.reduce((x, y) => x + y, 0) / duraciones.length : 0;
 };
 
@@ -137,7 +127,7 @@ const marcador = ({ tipo, x, y, titulo }) => {
 };
 
 const renderMapa = ({ incidencias, depositosCriticos, colonias, coloniaDeReporte }) => {
-  const coloniaPorId = new Map(colonias.map((c) => [c.id_colonia, c]));
+  const coloniaPorId = new Map(colonias.map((c) => [c.idColonia, c]));
 
   const marcadoresIncidencias = incidencias
     .map((r) => ({ reporte: r, colonia: coloniaDeReporte(r) }))
@@ -145,18 +135,18 @@ const renderMapa = ({ incidencias, depositosCriticos, colonias, coloniaDeReporte
     .map(({ reporte, colonia }) => ({
       tipo: 'incident',
       ...proyectar(colonia),
-      titulo: `#REP-${reporte.id_reporte} · ${reporte.titulo} · ${colonia.nombre_colonia}`,
+      titulo: `#REP-${reporte.idReporte} · ${reporte.titulo} · ${colonia.nombreColonia}`,
     }));
 
   const marcadoresDepositos = depositosCriticos
-    .filter((d) => coloniaPorId.has(d.id_colonia))
+    .filter((d) => coloniaPorId.has(d.idColonia))
     .map((d) => {
-      const punto = proyectar(coloniaPorId.get(d.id_colonia));
+      const punto = proyectar(coloniaPorId.get(d.idColonia));
       return {
         tipo: 'deposit',
         x: punto.x + DESFASE_DEPOSITO.x,
         y: punto.y + DESFASE_DEPOSITO.y,
-        titulo: `${d.nombre_deposito} · ${porcentajeLlenado(d)}%`,
+        titulo: `${d.nombreDeposito} · ${porcentajeDeposito(d)}%`,
       };
     });
 
@@ -177,28 +167,28 @@ const renderMapa = ({ incidencias, depositosCriticos, colonias, coloniaDeReporte
    -------------------------------------------------------------------------- */
 const renderTanques = ({ depositos, sensores, mediciones }) => {
   const ultimaLectura = (idDeposito) => {
-    const idsSensor = sensores.filter((s) => s.id_deposito === idDeposito).map((s) => s.id_sensor);
-    const fechas = mediciones.filter((m) => idsSensor.includes(m.id_sensor)).map((m) => aFecha(m.fecha_hora));
+    const idsSensor = sensores.filter((s) => s.idDeposito === idDeposito).map((s) => s.idSensor);
+    const fechas = mediciones.filter((m) => idsSensor.includes(m.idSensor)).map((m) => aFecha(m.fechaHora));
     return fechas.length ? haceCuanto(new Date(Math.max(...fechas))) : 'sin lectura';
   };
 
   document.querySelector('[data-tanks]').innerHTML = depositos
     .slice(0, TANQUES_VISIBLES)
     .map((d) => {
-      const nivel = porcentajeLlenado(d);
+      const nivel = porcentajeDeposito(d);
       return `
       <li>
-        <a class="tank" href="/deposito-detalle.html?id=${d.id_deposito}">
-        <span class="tank__gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${nivel}" aria-label="Nivel de ${escapar(d.nombre_deposito)}">
+        <a class="tank" href="/deposito-detalle.html?id=${d.id}">
+        <span class="tank__gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${nivel}" aria-label="Nivel de ${escapar(d.nombreDeposito)}">
           <span class="tank__fill tank__fill--${nivelDeposito(nivel).clave}" style="--level: ${nivel}%"></span>
         </span>
         <div class="tank__info">
-          <span class="tank__name">${escapar(d.nombre_deposito)}</span>
-          <span class="tank__reading">${icono('radio', 'icon icon--xs')} Lectura ${escapar(ultimaLectura(d.id_deposito))}</span>
+          <span class="tank__name">${escapar(d.nombreDeposito)}</span>
+          <span class="tank__reading">${icono('radio', 'icon icon--xs')} Lectura ${escapar(ultimaLectura(d.id))}</span>
         </div>
         <div class="tank__data">
           <span class="tank__percent">${nivel}%</span>
-          <span class="tank__liters">${formatoLitros.format(d.nivel_actual_litros)} L</span>
+          <span class="tank__liters">${formatoLitros.format(d.nivelActualLitros ?? 0)} L</span>
         </div>
         </a>
       </li>`;
@@ -210,12 +200,12 @@ const renderTanques = ({ depositos, sensores, mediciones }) => {
    Render: reportes
    -------------------------------------------------------------------------- */
 const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
-  const categoriaPorId = new Map(categorias.map((c) => [c.id_categoria, c]));
+  const categoriaPorId = new Map(categorias.map((c) => [c.idCategoria, c]));
 
   const visibles = [...reportesActivos]
     .sort(
       (a, b) =>
-        (PRIORIDADES[a.nivel_prioridad]?.orden ?? 9) - (PRIORIDADES[b.nivel_prioridad]?.orden ?? 9) ||
+        (PRIORIDADES[a.nivelPrioridad]?.orden ?? 9) - (PRIORIDADES[b.nivelPrioridad]?.orden ?? 9) ||
         fechaReporte(b) - fechaReporte(a),
     )
     .slice(0, REPORTES_VISIBLES);
@@ -228,13 +218,13 @@ const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
 
   cuerpo.innerHTML = visibles
     .map((r) => {
-      const folio = `#REP-${r.id_reporte}`;
-      const prioridad = PRIORIDADES[r.nivel_prioridad]?.modificador ?? 'neutral';
+      const folio = `#REP-${r.idReporte}`;
+      const prioridad = PRIORIDADES[r.nivelPrioridad]?.modificador ?? 'neutral';
       const estado = ESTADOS_REPORTE[r.estado] ?? 'neutral';
-      const categoria = categoriaPorId.get(r.id_categoria)?.nombre_categoria ?? r.titulo;
-      const colonia = coloniaDeReporte(r)?.nombre_colonia ?? '';
+      const categoria = categoriaPorId.get(r.idCategoria)?.nombreCategoria ?? r.titulo;
+      const colonia = coloniaDeReporte(r)?.nombreColonia ?? '';
       return `
-      <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${r.id_reporte}" aria-label="Reporte ${escapar(folio)}">
+      <tr class="report-table__row" tabindex="0" data-href="/reporte-detalle.html?id=${r.idReporte}" aria-label="Reporte ${escapar(folio)}">
         <td class="report-table__cell" data-label="Folio / fecha">
           <span class="report-table__primary">${escapar(folio)}</span>
           <span class="report-table__secondary">${escapar(formatoFechaCorta(fechaReporte(r)))}</span>
@@ -244,7 +234,7 @@ const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
           <span class="report-table__primary">${escapar(r.ubicacion)}</span>
           <span class="report-table__secondary">${escapar(colonia)}</span>
         </td>
-        <td class="report-table__cell" data-label="Prioridad"><span class="pill pill--${prioridad}">${escapar(r.nivel_prioridad)}</span></td>
+        <td class="report-table__cell" data-label="Prioridad"><span class="pill pill--${prioridad}">${escapar(r.nivelPrioridad)}</span></td>
         <td class="report-table__cell" data-label="Estado"><span class="pill pill--${estado}">${escapar(r.estado)}</span></td>
         <td class="report-table__cell"><span class="report-table__action">${icono('chevron-right')}</span></td>
       </tr>`;
@@ -264,23 +254,23 @@ const renderReportes = ({ reportesActivos, categorias, coloniaDeReporte }) => {
    -------------------------------------------------------------------------- */
 const cargarDashboard = async () => {
   const [depositos, sensores, mediciones, reportes, categorias, viviendas, colonias, asignaciones] = await Promise.all([
-    obtenerDepositos(),
-    obtenerSensores(),
-    obtenerMediciones(),
-    obtenerReportes(),
-    obtenerCategoriasProblemas(),
-    obtenerViviendas(),
-    obtenerColonias(),
-    obtenerAsignaciones(),
+    listaOpcional(api.get('/api/depositos')),
+    listaOpcional(api.get('/api/sensores')),
+    listaOpcional(api.get('/api/lecturas')),
+    listaOpcional(api.get('/api/reportes')),
+    listaOpcional(api.get('/api/categorias')),
+    listaOpcional(api.get('/api/viviendas')),
+    listaOpcional(api.get('/api/colonias')),
+    listaOpcional(api.get('/api/asignaciones')),
   ]);
 
-  const viviendaPorId = new Map(viviendas.map((v) => [v.id_vivienda, v]));
-  const coloniaPorId = new Map(colonias.map((c) => [c.id_colonia, c]));
-  const coloniaDeReporte = (r) => coloniaPorId.get(viviendaPorId.get(r.id_vivienda)?.id_colonia);
+  const viviendaPorId = new Map(viviendas.map((v) => [v.idVivienda, v]));
+  const coloniaPorId = new Map(colonias.map((c) => [c.idColonia, c]));
+  const coloniaDeReporte = (r) => coloniaPorId.get(viviendaPorId.get(r.idVivienda)?.idColonia);
 
-  const depositosCriticos = depositos.filter((d) => porcentajeLlenado(d) < UMBRAL_CRITICO);
+  const depositosCriticos = depositos.filter((d) => porcentajeDeposito(d) < UMBRAL_CRITICO);
   const reportesActivos = reportes.filter((r) => r.estado !== 'Cerrado');
-  const incidencias = reportesActivos.filter((r) => ['Crítica', 'Alta'].includes(r.nivel_prioridad));
+  const incidencias = reportesActivos.filter((r) => ['Crítica', 'Alta'].includes(r.nivelPrioridad));
 
   renderKpis({ depositosCriticos, reportesActivos, asignaciones });
   renderMapa({ incidencias, depositosCriticos, colonias, coloniaDeReporte });

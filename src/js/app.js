@@ -2,16 +2,9 @@
  * Panel interno: lo que comparten home y los módulos (sesión, sidebar, topbar,
  * alertas, contadores del menú y utilidades de vista).
  */
-import {
-  marcarNotificacionesLeidas,
-  obtenerDepositos,
-  obtenerNotificaciones,
-  obtenerReportes,
-  obtenerUsuarios,
-} from './datos.js';
 import { api } from './api.js';
 import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
-import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeLlenado } from './utils.js';
+import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeDeposito } from './utils.js';
 
 /* --------------------------------------------------------------------------
    Utilidades de vista compartidas
@@ -91,18 +84,12 @@ const NOMBRE_ROL = { administrador: 'Administrador', tecnico: 'Técnico', ciudad
 
 export const etiquetaRol = (nombreRol) => NOMBRE_ROL[nombreRol] ?? nombreRol;
 
-/**
- * Usuario de la sesión del API (guardado por login.js). Si su correo existe en datos.js,
- * se usa su id_usuario para que sus notificaciones y su actividad sigan funcionando.
- */
-const cargarUsuario = async () => {
+/** Usuario de la sesión del API (guardado por login.js). */
+const cargarUsuario = () => {
   const usuario = usuarioDeSesion();
   if (!usuario) return null;
 
-  const usuarios = await obtenerUsuarios();
-  const local = usuarios.find((u) => u.correo.toLowerCase() === String(usuario.email ?? '').toLowerCase());
   return {
-    id_usuario: local?.id_usuario ?? null,
     nombre: usuario.name,
     correo: usuario.email,
     nombre_rol: etiquetaRol(usuario.role),
@@ -146,11 +133,14 @@ const renderBadge = (selector, cantidad, etiqueta) => {
 };
 
 const renderContadores = async () => {
-  const [reportes, depositos] = await Promise.all([obtenerReportes(), obtenerDepositos()]);
+  const [reportes, depositos] = await Promise.all([
+    listaOpcional(api.get('/api/reportes')),
+    listaOpcional(api.get('/api/depositos')),
+  ]);
   renderBadge('[data-badge-reportes]', reportes.filter((r) => r.estado !== 'Cerrado').length, 'reportes activos');
   renderBadge(
     '[data-badge-depositos]',
-    depositos.filter((d) => porcentajeLlenado(d) < UMBRAL_CRITICO).length,
+    depositos.filter((d) => porcentajeDeposito(d) < UMBRAL_CRITICO).length,
     'alertas',
   );
 };
@@ -205,9 +195,9 @@ const renderAlertas = (notificaciones) => {
   const lista = document.querySelector('[data-alertas]');
   const contador = document.querySelector('[data-alertas-contador]');
   const alertas = notificaciones
-    .filter((n) => ALERTAS[n.tipo_alerta])
-    .sort((a, b) => aFecha(b.fecha_hora) - aFecha(a.fecha_hora));
-  const nuevas = alertas.filter((n) => n.estado_lectura === 'no leída').length;
+    .filter((n) => ALERTAS[n.tipoAlerta])
+    .sort((a, b) => aFecha(b.fechaHora) - aFecha(a.fechaHora));
+  const nuevas = alertas.filter((n) => !n.leida).length;
 
   contador.className = `pill pill--${nuevas ? 'danger' : 'neutral'}`;
   contador.textContent = nuevas ? `${nuevas} ${nuevas === 1 ? 'nueva' : 'nuevas'}` : 'Al día';
@@ -215,16 +205,16 @@ const renderAlertas = (notificaciones) => {
   lista.innerHTML = alertas.length
     ? alertas
         .map((n) => {
-          const tipo = ALERTAS[n.tipo_alerta];
-          const destino = n.id_deposito ? `/deposito-detalle.html?id=${n.id_deposito}` : '#';
+          const tipo = ALERTAS[n.tipoAlerta];
+          const destino = n.idDeposito ? `/deposito-detalle.html?id=${n.idDeposito}` : '#';
           return `
       <li>
         <a class="alerts__item" href="${destino}">
           <span class="alerts__icon ${tipo.modificador}">${icono(tipo.icon)}</span>
           <span class="alerts__text">
-            <b>${escapar(n.tipo_alerta)}</b>
+            <b>${escapar(n.tipoAlerta)}</b>
             <small>${escapar(n.mensaje)}</small>
-            <em>${escapar(haceCuanto(aFecha(n.fecha_hora)).replace(/^h/, 'H'))}</em>
+            <em>${escapar(haceCuanto(aFecha(n.fechaHora)).replace(/^h/, 'H'))}</em>
           </span>
         </a>
       </li>`;
@@ -233,11 +223,11 @@ const renderAlertas = (notificaciones) => {
     : '<li class="alerts__empty">No hay alertas críticas.</li>';
 };
 
-const initNotificaciones = async (idUsuario) => {
+const initNotificaciones = async () => {
   const boton = document.querySelector('.icon-button--notify');
   const panel = document.getElementById('alertas');
-  const notificaciones = await obtenerNotificaciones(idUsuario);
-  const sinLeer = notificaciones.filter((n) => n.estado_lectura === 'no leída').length;
+  const notificaciones = await listaOpcional(api.get('/api/notificaciones'));
+  const sinLeer = notificaciones.filter((n) => !n.leida).length;
 
   renderAlertas(notificaciones);
   if (sinLeer) {
@@ -252,7 +242,7 @@ const initNotificaciones = async (idUsuario) => {
       boton.classList.add('icon-button--read');
       boton.setAttribute('aria-label', 'Notificaciones');
       /* Marcar como leídas no debe bloquear el popover; si falla, se reintenta al volver a abrir. */
-      marcarNotificacionesLeidas(idUsuario).catch(() => boton.classList.remove('icon-button--read'));
+      api.patch('/api/notificaciones/leidas').catch(() => boton.classList.remove('icon-button--read'));
     }
   };
 
@@ -280,7 +270,7 @@ const initNotificaciones = async (idUsuario) => {
  * si la hay, regresa el usuario con su nombre_rol.
  */
 export const iniciarPanel = async () => {
-  const usuario = await cargarUsuario();
+  const usuario = cargarUsuario();
   if (!usuario) {
     window.location.replace('/login.html');
     return null;
@@ -291,7 +281,7 @@ export const iniciarPanel = async () => {
   initSidebar();
   initBusqueda();
   /* El botón de cerrar sesión lo conecta main.js. */
-  await Promise.all([renderContadores(), initNotificaciones(usuario.id_usuario)]);
+  await Promise.all([renderContadores(), initNotificaciones()]);
   return usuario;
 };
 
