@@ -9,6 +9,7 @@ import {
   obtenerReportes,
   obtenerUsuarios,
 } from './datos.js';
+import { api } from './api.js';
 import { obtenerUsuario as usuarioDeSesion } from './sesion.js';
 import { UMBRAL_CRITICO, aFecha, escapar, haceCuanto, icono, porcentajeLlenado } from './utils.js';
 
@@ -26,6 +27,10 @@ export const listaOpcional = (peticion) =>
     if (error.status === 404) return [];
     throw error;
   });
+
+/** Listas fijas de los selects (GET /api/catalogos): tiposDeposito, estadosDeposito, prioridades... */
+export const obtenerCatalogos = () => api.get('/api/catalogos');
+
 export const formatoFecha = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 export const formatoFechaHora = new Intl.DateTimeFormat('es-MX', {
   day: 'numeric',
